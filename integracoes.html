@@ -17,15 +17,21 @@ button{background:#006954;color:white;border:none;cursor:pointer}button:disabled
 td,th{padding:10px;border-bottom:1px solid #dde6eb;text-align:left;min-width:110px;max-width:380px}th{background:#edf6f6;position:sticky;top:0}
 #aviso{color:#903611;position:sticky;top:0;background:#fff7e5;z-index:1}#aviso:not(:empty),#segredo{padding:12px}
 #segredo{background:#e3f7ef;margin-top:12px}code{user-select:all} [hidden]{display:none!important}
+body.embedded{background:white}
+.embedded header,.embedded section>h2{display:none}
+.embedded main,.embedded #aviso{width:100%;margin:0}
+.embedded section{border:0;padding:18px}
+.embedded section>p:first-of-type{margin-top:0}
+.embedded form{margin:10px 0}
 </style>
 <script defer src="js/anvi-api-core.js"></script>
-<script defer src="assets/js/integracoes.js?v=2"></script>
+<script defer src="assets/js/integracoes.js?v=3"></script>
 </head>
 <body>
 <header><a href="dashboard.html">← Via Bix · Painel</a><h1>Integrações e relatórios</h1><div id="empresa"></div></header>
 <div role="status" id="aviso">Carregando…</div>
 <main hidden>
-<section id="relatorio">
+<section data-painel="relatorio" id="relatorio">
 <h2>Relatórios da conta</h2>
 <form id="consulta">
 <select id="recurso" aria-label="Recurso"><option value="projetos">Projetos</option><option value="anvis">ANVIs</option><option value="indicadores">Indicadores</option><option value="auditoria">Auditoria</option></select>
@@ -35,7 +41,7 @@ td,th{padding:10px;border-bottom:1px solid #dde6eb;text-align:left;min-width:110
 <div id="colunas"></div><div id="tabela"></div>
 <button id="anterior" disabled>Anterior</button> <span id="pagina"></span> <button id="proxima" disabled>Próxima</button>
 </section>
-<section>
+<section data-painel="api">
 <h2>API de leitura</h2>
 <p>Cada chave libera um recurso por 90 dias. Limite de 60 consultas por minuto.</p>
 <form id="gerar"><input id="nome" placeholder="Nome da integração" aria-label="Nome da integração" required maxlength="80"><select id="escopo" aria-label="Escopo"></select><button>Gerar chave</button></form>
@@ -43,35 +49,35 @@ td,th{padding:10px;border-bottom:1px solid #dde6eb;text-align:left;min-width:110
 <p>GET <code id="url"></code></p><p>Authorization: Bearer SUA_CHAVE</p>
 <div id="chaves"></div>
 </section>
-<section>
+<section data-painel="integracoes">
 <h2>Integrações nativas</h2>
 <p>Ao conectar, cada novo projeto envia o nome e o ID para o destino configurado pela empresa. Solicite ao operador o cadastro das credenciais.</p>
 <div id="canais"></div>
 </section>
-<section>
+<section data-painel="webhooks">
 <h2>Webhooks</h2><p id="destino"></p>
 <form id="inscrever"><select aria-label="Evento" id="evento"></select><button>Inscrever</button></form>
 <div id="hooks"></div>
 </section>
-<section class="enterprise">
+<section data-painel="areas" class="enterprise">
 <h2>Áreas de projetos</h2><p>Use o ID do relatório de projetos. Deixe a área vazia para desvincular.</p>
 <form id="area"><input required id="projeto" aria-label="ID do projeto" type="number" min="1" placeholder="ID do projeto"><input id="setor" aria-label="Área" maxlength="80" placeholder="Área"><button>Salvar área</button></form>
 </section>
-<section class="enterprise">
+<section data-painel="acesso" class="enterprise">
 <h2>Acesso corporativo</h2><p id="sso"></p><p id="ip"></p>
 <p>Informe IPs permitidos separados por vírgulas, incluindo o atual. A regra afeta toda a conta. Deixe vazio para liberar qualquer IP.</p>
 <form id="rede"><input id="ips" aria-label="IPs permitidos" placeholder="IPs permitidos"><button>Salvar IPs</button></form>
 </section>
-<section>
+<section data-painel="conta">
 <h2>Conta e implantação</h2>
 <p id="uso"></p><p id="sla"></p><p id="gerente"></p>
 <button id="onboarding">Solicitar implantação</button>
-</section><section>
+</section><section data-painel="chat">
 <h2>Conversa com o suporte</h2>
 <p>Últimas 50 mensagens da empresa · horários em UTC</p>
 <div id="conversa" style="max-height:280px;overflow:auto"></div>
 <form id="chat"><input required maxlength="2000" id="mensagem" aria-label="Mensagem" placeholder="Sua mensagem"><button>Enviar</button></form>
-</section><section>
+</section><section data-painel="chamados">
 <h2>Suporte</h2><form id="chamado"><input id="assunto" required maxlength="180" aria-label="Assunto" placeholder="Descreva o problema"><button>Abrir chamado</button></form>
 <p>Últimos 50 chamados · prazos em UTC</p><div id="chamados"></div>
 </section>

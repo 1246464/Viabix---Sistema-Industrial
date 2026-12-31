@@ -1,3 +1,42 @@
+function iniciarCentral(data, isAdmin) {
+    const central = document.getElementById('central');
+    const plan = data.subscription?.plano_codigo;
+    const integrations = isAdmin && data.features?.api && ['pro','enterprise'].includes(plan);
+    const dialog = document.getElementById('controlDialog');
+    const content = document.getElementById('controlContent');
+    document.getElementById('integrationsLink').hidden = !integrations;
+    central.querySelectorAll('[data-painel]').forEach(link => {
+        link.hidden = !integrations || (link.hasAttribute('data-enterprise') && plan !== 'enterprise');
+    });
+    central.hidden = false;
+    if (isAdmin) window.ativarEquipe();
+
+    central.addEventListener('click', event => {
+        const link = event.target.closest('a[data-painel]');
+        if (!link || link.hidden || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+            typeof dialog.showModal !== 'function') return;
+        event.preventDefault();
+        const title = link.querySelector('strong').textContent;
+        document.getElementById('controlTitle').textContent = title;
+        dialog.classList.toggle('wide', ['relatorio','auditoria'].includes(link.dataset.painel));
+        const frame = document.createElement('iframe');
+        frame.title = title;
+        frame.src = link.href;
+        content.replaceChildren(frame);
+        dialog.showModal();
+    });
+    // Descartar a chave exibida uma única vez e encerrar a atualização do chat.
+    dialog.addEventListener('close', () => content.replaceChildren());
+    window.addEventListener('pagehide', () => {
+        if (dialog.open) dialog.close();
+        content.replaceChildren();
+    });
+    ViabixApiCore.request('api/seguranca.php').then(result => {
+        if (result.success) document.getElementById('estado2fa').textContent =
+            result.ativo ? '2FA ativada' : 'Ativar 2FA';
+    }).catch(() => {});
+}
+
 function aplicarPermissoesDePlano(features = {}) {
     const anviEnabled = features.modulo_anvi !== false;
     const projetosEnabled = features.modulo_projetos !== false;
@@ -20,8 +59,7 @@ async function verificarSessao() {
             const isAdmin = data.user?.nivel === 'admin';
             document.getElementById('adminButton').style.display = data.user?.admin_saas ? 'inline-flex' : 'none';
             document.getElementById('billingButton').style.display = isAdmin ? 'inline-flex' : 'none';
-            if (isAdmin) window.ativarEquipe();
-            if (isAdmin && data.features?.api) document.getElementById("integrationsLink").style.display = "inline-flex";
+            iniciarCentral(data, isAdmin);
             if (data.user?.nivel === 'visitante') document.getElementById('quickNewAnvi').style.display = 'none';
 
             const tenantBadge = document.getElementById('tenantBadge');

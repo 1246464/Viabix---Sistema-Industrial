@@ -759,6 +759,7 @@
             }
         }
     </style>
+    <link href="assets/css/central.css?v=1" rel="stylesheet">
     <link href="assets/css/equipe.css" rel="stylesheet">
 </head>
 <body>
@@ -793,11 +794,6 @@
                 <p>Priorize ANVIs, projetos e riscos antes de entrar nos módulos.</p>
             </div>
             <div class="quick-actions">
-                <a class="quick-action" href="seguranca.html">Segurança da conta</a>
-                <a class="quick-action" id="integrationsLink" href="integracoes.html" style="display:none">Integrações e relatórios</a>
-                <button type="button" id="manageTeam" class="quick-action" aria-haspopup="dialog" hidden>
-                    <i class="fas fa-users-cog"></i> Gerenciar usuários
-                </button>
                 <a href="anvi.html" class="quick-action" id="quickNewAnvi">
                     <i class="fas fa-plus"></i>
                     Nova ANVI
@@ -816,6 +812,70 @@
                 </a>
             </div>
         </div>
+
+        <section id="central" aria-labelledby="centralTitle" hidden>
+            <div class="section-title">
+                <h2 id="centralTitle">Central de Controles</h2>
+                <a id="integrationsLink" href="integracoes.html" hidden>Ver todas as integrações e relatórios</a>
+            </div>
+            <div class="central-grid">
+                <button type="button" id="manageTeam" class="central-item" aria-haspopup="dialog" hidden>
+                    <i class="fas fa-users" aria-hidden="true"></i>
+                    <span><strong>Gerenciar usuários</strong><small>Equipe e permissões</small></span>
+                </button>
+                <a class="central-item" href="seguranca.html">
+                    <i class="fas fa-shield-halved" aria-hidden="true"></i>
+                    <span><strong>Segurança da conta</strong><small id="estado2fa">Autenticação em dois fatores</small></span>
+                </a>
+                <a class="central-item" href="integracoes.html?painel=api" data-painel="api" aria-haspopup="dialog" hidden>
+                    <i class="fas fa-key" aria-hidden="true"></i>
+                    <span><strong>Chaves de API</strong><small>Gerar e revogar acessos</small></span>
+                </a>
+                <a class="central-item" href="integracoes.html?painel=integracoes" data-painel="integracoes" aria-haspopup="dialog" hidden>
+                    <i class="fas fa-plug" aria-hidden="true"></i>
+                    <span><strong>Integrações nativas</strong><small>Trello, Asana, Notion e mais</small></span>
+                </a>
+                <a class="central-item" href="integracoes.html?painel=webhooks" data-painel="webhooks" aria-haspopup="dialog" hidden>
+                    <i class="fas fa-bolt" aria-hidden="true"></i>
+                    <span><strong>Webhooks</strong><small>Notificações de eventos</small></span>
+                </a>
+                <a class="central-item" href="integracoes.html?painel=relatorio" data-painel="relatorio" aria-haspopup="dialog" hidden>
+                    <i class="fas fa-chart-column" aria-hidden="true"></i>
+                    <span><strong>Relatórios</strong><small>Consultar e exportar CSV</small></span>
+                </a>
+                <a class="central-item" href="integracoes.html?painel=auditoria" data-painel="auditoria" aria-haspopup="dialog" hidden>
+                    <i class="fas fa-clock-rotate-left" aria-hidden="true"></i>
+                    <span><strong>Auditoria</strong><small>Histórico de ações</small></span>
+                </a>
+                <a class="central-item" href="integracoes.html?painel=conta" data-painel="conta" aria-haspopup="dialog" hidden>
+                    <i class="fas fa-database" aria-hidden="true"></i>
+                    <span><strong>Conta e armazenamento</strong><small>Consumo e implantação</small></span>
+                </a>
+                <a class="central-item" href="integracoes.html?painel=chat" data-painel="chat" aria-haspopup="dialog" hidden>
+                    <i class="fas fa-comments" aria-hidden="true"></i>
+                    <span><strong>Chat com suporte</strong><small>Conversas da empresa</small></span>
+                </a>
+                <a class="central-item" href="integracoes.html?painel=chamados" data-painel="chamados" aria-haspopup="dialog" hidden>
+                    <i class="fas fa-headset" aria-hidden="true"></i>
+                    <span><strong>Chamados</strong><small>Abrir e acompanhar pedidos</small></span>
+                </a>
+                <a class="central-item" href="integracoes.html?painel=areas" data-painel="areas" data-enterprise aria-haspopup="dialog" hidden>
+                    <i class="fas fa-sitemap" aria-hidden="true"></i>
+                    <span><strong>Áreas de projetos</strong><small>Organizar por departamento</small></span>
+                </a>
+                <a class="central-item" href="integracoes.html?painel=acesso" data-painel="acesso" data-enterprise aria-haspopup="dialog" hidden>
+                    <i class="fas fa-user-lock" aria-hidden="true"></i>
+                    <span><strong>Acesso corporativo</strong><small>Login SSO e lista de IPs</small></span>
+                </a>
+            </div>
+        </section>
+        <dialog id="controlDialog" aria-labelledby="controlTitle">
+            <header>
+                <h2 id="controlTitle"></h2>
+                <form method="dialog"><button type="submit" autofocus>Fechar</button></form>
+            </header>
+            <div id="controlContent"></div>
+        </dialog>
 
         <div class="stats-bar" id="statsBar">
             <div class="stat-item">
@@ -1058,7 +1118,7 @@
     </dialog>
     <script src="assets/js/equipe.js" defer></script>
     <script src="js/anvi-api-core.js?v=20260615-1245"></script>
-    <script src="assets/js/dashboard-home.js?v=20261231" defer></script>
+    <script src="assets/js/dashboard-home.js?v=20261231-2" defer></script>
     <script src="chat-widget.js"></script>
 <script src="assets/js/cookie-notice.js" defer></script>
 </body>

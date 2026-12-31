@@ -1,5 +1,9 @@
 (() => {
     'use strict';
+    const selected = new URLSearchParams(location.search).get('painel');
+    const panel = selected === 'auditoria' ? 'relatorio' : selected;
+    const sections = [...document.querySelectorAll('main section[data-painel]')];
+    if (window.top !== window && panel) document.body.classList.add('embedded');
     const el = id => document.getElementById(id);
     const make = (tag, text) => {
         const node = document.createElement(tag);
@@ -41,7 +45,14 @@
         const data = await request();
         enterprise = data.enterprise;
         el('empresa').textContent = data.empresa + ' · ' + data.plano;
-        document.querySelectorAll('.enterprise').forEach(node => node.hidden = !enterprise);
+        if (panel && !sections.some(node => node.dataset.painel === panel &&
+            (enterprise || !node.classList.contains('enterprise')))) {
+            document.querySelector('main').hidden = true;
+            throw new Error('Esta função não está disponível para a sua conta.');
+        }
+        sections.forEach(node => {
+            node.hidden = (panel && node.dataset.painel !== panel) || (!enterprise && node.classList.contains('enterprise'));
+        });
         syncFilter();
         el('ips').value = data.ips;
         el('ip').textContent = 'Seu IP atual é ' + data.ip;
@@ -90,7 +101,7 @@
         }
         el('aviso').textContent = 'Alteração salva.';
         await load();
-        if (acao === 'area') await report(1);
+        if (acao === 'area' && !panel) await report(1);
     }
     function matrix() {
         const keys = columns.filter(key => !hidden.has(key));
@@ -172,8 +183,11 @@
         await chat();
     });
     run(async () => {
+        if (selected === 'auditoria') el('recurso').value = 'auditoria';
         await load();
-        await Promise.all([report(1),chat()]);
+        if (!panel || panel === 'relatorio') await report(1);
+        if (panel && panel !== 'chat') return;
+        await chat();
         setInterval(() => {
             if (!document.hidden && el('conversa').getBoundingClientRect().top < innerHeight) chat().catch(error => {
                 el('aviso').textContent = error.message;
