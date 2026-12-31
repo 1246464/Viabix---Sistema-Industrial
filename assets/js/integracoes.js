@@ -45,14 +45,25 @@
         const data = await request();
         enterprise = data.enterprise;
         el('empresa').textContent = data.empresa + ' · ' + data.plano;
-        if (panel && !sections.some(node => node.dataset.painel === panel &&
-            (enterprise || !node.classList.contains('enterprise')))) {
+        const allowed = new Set(data.paineis);
+        if (panel && !allowed.has(selected)) {
             document.querySelector('main').hidden = true;
             throw new Error('Esta função não está disponível para a sua conta.');
         }
         sections.forEach(node => {
-            node.hidden = (panel && node.dataset.painel !== panel) || (!enterprise && node.classList.contains('enterprise'));
+            const key = node.dataset.painel;
+            const enabled = allowed.has(key) || (key === 'relatorio' && allowed.has('auditoria'));
+            node.hidden = !enabled || !!(panel && key !== panel);
         });
+        for (const id of ['escopo', 'recurso']) {
+            const select = el(id);
+            const previous = select.value;
+            select.replaceChildren(...options.filter(o => data.recursos.includes(o.value)).map(o => o.cloneNode(true)));
+            if (data.recursos.includes(previous)) select.value = previous;
+        }
+        el('escopo').onchange();
+        el('csv').hidden = !data.exportacao;
+        el('sso').hidden = !data.permite_sso;
         syncFilter();
         el('ips').value = data.ips;
         el('ip').textContent = 'Seu IP atual é ' + data.ip;
@@ -153,6 +164,7 @@
         link.click();
         setTimeout(() => URL.revokeObjectURL(link.href),10000);
     };
+    const options = [...el('recurso').options];
     el('escopo').innerHTML = el('recurso').innerHTML;
     el('escopo').onchange = () => el('url').textContent = new URL('api/v1/index.php?recurso=' + el('escopo').value,location.href).href;
     el('escopo').onchange();

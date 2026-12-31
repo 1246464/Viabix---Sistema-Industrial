@@ -1,12 +1,11 @@
 function iniciarCentral(data, isAdmin) {
     const central = document.getElementById('central');
-    const plan = data.subscription?.plano_codigo;
-    const integrations = isAdmin && data.features?.api && ['pro','enterprise'].includes(plan);
+    const panels = new Set(isAdmin ? data.paineis : []);
     const dialog = document.getElementById('controlDialog');
     const content = document.getElementById('controlContent');
-    document.getElementById('integrationsLink').hidden = !integrations;
+    document.getElementById('integrationsLink').hidden = !panels.size;
     central.querySelectorAll('[data-painel]').forEach(link => {
-        link.hidden = !integrations || (link.hasAttribute('data-enterprise') && plan !== 'enterprise');
+        link.hidden = !panels.has(link.dataset.painel);
     });
     central.hidden = false;
     if (isAdmin) window.ativarEquipe();
@@ -38,19 +37,25 @@ function iniciarCentral(data, isAdmin) {
 }
 
 function aplicarPermissoesDePlano(features = {}) {
-    const anviEnabled = features.modulo_anvi !== false;
-    const projetosEnabled = features.modulo_projetos !== false;
-
-    document.getElementById('moduleAnvi').classList.toggle('is-disabled', !anviEnabled);
-    document.getElementById('moduleProjetos').classList.toggle('is-disabled', !projetosEnabled);
-    document.getElementById('quickNewAnvi').classList.toggle('is-disabled', !anviEnabled);
-    document.getElementById('quickProjects').classList.toggle('is-disabled', !projetosEnabled);
+    const anvi = !!features.modulo_anvi;
+    const projects = !!features.modulo_projetos;
+    for (const [enabled, ...ids] of [
+        [anvi, 'moduleAnvi','quickNewAnvi','moduleViabilidade','quickViability'],
+        [projects, 'moduleProjetos','quickProjects'],
+        [anvi && projects, 'moduleDiagnostico','quickDiagnostics']
+    ]) {
+        ids.forEach(id => document.getElementById(id).hidden = !enabled);
+    }
 }
+
+window.addEventListener('pageshow', event => {
+    if (event.persisted) location.reload();
+});
 
 // Verificar sessão e carregar dados do usuário
 async function verificarSessao() {
     try {
-        const data = await ViabixApiCore.checkSession();
+        const data = await ViabixApiCore.checkSession({force:true, ttlMs:0});
 
         if (ViabixApiCore.isAuthenticatedSession(data)) {
             document.getElementById('userName').textContent = data.nome || data.usuario;

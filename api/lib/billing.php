@@ -29,6 +29,31 @@ function viabixFindPlan($identifier) {
     return $stmt->fetch() ?: null;
 }
 
+// A ativação pelo administrador não vende um novo período. Só desconsidere
+// datas geradas pelo cadastro ou pela migração original, sem cobrança vinculada.
+function viabixPrazoAutomatico(array $s): bool {
+    global $pdo;
+    if ($s['gateway'] !== 'manual' || !empty($s['gateway_customer_id']) ||
+        !empty($s['gateway_subscription_id']) || !empty($s['cancelar_ao_final']) ||
+        !empty($s['cancelada_em']) || empty($s['fim_vigencia']) ||
+        empty($s['trial_iniciado_em']) || $s['trial_ate'] <= $s['trial_iniciado_em']) return false;
+
+    $legacy = $s['id'] === '00000000-0000-0000-0000-000000000201'
+        && $s['tenant_id'] === '00000000-0000-0000-0000-000000000001'
+        && $s['inicio_vigencia'] === $s['trial_iniciado_em']
+        && $s['trial_ate'] === date('Y-m-d H:i:s', strtotime($s['inicio_vigencia'].' +14 days'))
+        && $s['fim_vigencia'] === date('Y-m-d H:i:s', strtotime($s['inicio_vigencia'].' +30 days'));
+    if (!$legacy && $s['fim_vigencia'] !== $s['trial_ate']) return false;
+    if (!viabixHasTable('invoices')) return false;
+    $stmt = $pdo->prepare("SELECT 1 FROM invoices WHERE subscription_id=? AND (status IN ('paga','estornada') OR valor_pago>0) LIMIT 1");
+    $stmt->execute([$s['id']]);
+    return !$stmt->fetchColumn();
+}
+
+function viabixFimEfetivo(array $s): ?string {
+    return $s['status'] === 'ativa' && viabixPrazoAutomatico($s) ? null : $s['fim_vigencia'];
+}
+
 /**
  * Busca a assinatura mais relevante do tenant atual.
  */

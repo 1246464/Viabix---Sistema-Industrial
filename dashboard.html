@@ -210,33 +210,7 @@
             box-shadow: 0 14px 32px rgba(13, 40, 28, 0.12);
         }
 
-        .module-card.is-disabled {
-            opacity: 0.55;
-            cursor: not-allowed;
-            pointer-events: none;
-            filter: grayscale(0.15);
-        }
-
-        .quick-action.is-disabled {
-            opacity: 0.48;
-            pointer-events: none;
-        }
-
-        .module-lock {
-            display: none;
-            margin-top: 16px;
-            padding: 10px 14px;
-            border-radius: 12px;
-            background: #fff3cd;
-            color: #7a5a00;
-            font-size: 0.9rem;
-            font-weight: 600;
-        }
-
-        .module-card.is-disabled .module-lock {
-            display: block;
-            grid-column: 1 / -1;
-        }
+        .quick-action[hidden], .module-card[hidden] { display: none !important; }
 
         .module-icon {
             width: 50px;
@@ -794,19 +768,19 @@
                 <p>Priorize ANVIs, projetos e riscos antes de entrar nos módulos.</p>
             </div>
             <div class="quick-actions">
-                <a href="anvi.html" class="quick-action" id="quickNewAnvi">
+                <a href="anvi.html" class="quick-action" hidden id="quickNewAnvi">
                     <i class="fas fa-plus"></i>
                     Nova ANVI
                 </a>
-                <a href="Controle_de_projetos/index.php" class="quick-action" id="quickProjects">
+                <a href="Controle_de_projetos/index.php" class="quick-action" hidden id="quickProjects">
                     <i class="fas fa-diagram-project"></i>
                     Projetos
                 </a>
-                <a href="dashboard_viabilidade.html" class="quick-action" id="quickViability">
+                <a href="dashboard_viabilidade.html" class="quick-action" hidden id="quickViability">
                     <i class="fas fa-chart-line"></i>
                     Viabilidade
                 </a>
-                <a href="diagnostico.html" class="quick-action" id="quickDiagnostics">
+                <a href="diagnostico.html" class="quick-action" hidden id="quickDiagnostics">
                     <i class="fas fa-stethoscope"></i>
                     Diagnóstico
                 </a>
@@ -907,7 +881,7 @@
 
         <div class="modules-grid">
             <!-- Módulo ANVI -->
-            <a href="anvi.html" class="module-card" id="moduleAnvi">
+            <a href="anvi.html" class="module-card" hidden id="moduleAnvi">
                 <div class="module-icon">
                     <i class="fas fa-calculator"></i>
                 </div>
@@ -920,13 +894,10 @@
                     </button>
                 </div>
 
-                <div class="module-lock" id="moduleAnviLock">
-                    Módulo indisponível no plano atual
-                </div>
             </a>
 
             <!-- Módulo Controle de Projetos -->
-            <a href="Controle_de_projetos/index.php" class="module-card" id="moduleProjetos">
+            <a href="Controle_de_projetos/index.php" class="module-card" hidden id="moduleProjetos">
                 <div class="module-icon">
                     <i class="fas fa-project-diagram"></i>
                 </div>
@@ -939,13 +910,10 @@
                     </button>
                 </div>
 
-                <div class="module-lock" id="moduleProjetosLock">
-                    Módulo indisponível no plano atual
-                </div>
             </a>
 
             <!-- Módulo 3: Dashboard de Viabilidade -->
-            <a href="dashboard_viabilidade.html" class="module-card" id="moduleViabilidade">
+            <a href="dashboard_viabilidade.html" class="module-card" hidden id="moduleViabilidade">
                 <div class="module-icon">
                     <i class="fas fa-chart-line"></i>
                 </div>
@@ -958,13 +926,10 @@
                     </button>
                 </div>
 
-                <div class="module-lock" id="moduleViabilidadeLock">
-                    Módulo indisponível no plano atual
-                </div>
             </a>
 
             <!-- Módulo 4: Diagnóstico -->
-            <a href="diagnostico.html" class="module-card" id="moduleDiagnostico">
+            <a href="diagnostico.html" class="module-card" hidden id="moduleDiagnostico">
                 <div class="module-icon">
                     <i class="fas fa-stethoscope"></i>
                 </div>
@@ -1118,7 +1083,7 @@
     </dialog>
     <script src="assets/js/equipe.js" defer></script>
     <script src="js/anvi-api-core.js?v=20260615-1245"></script>
-    <script src="assets/js/dashboard-home.js?v=20261231-2" defer></script>
+    <script src="assets/js/dashboard-home.js?v=20261231-3" defer></script>
     <script src="chat-widget.js"></script>
 <script src="assets/js/cookie-notice.js" defer></script>
 </body>

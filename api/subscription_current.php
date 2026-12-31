@@ -9,6 +9,7 @@ viabixEnsureBillingSchema();
 $tenantId = $user['tenant_id'] ?? viabixCurrentTenantId();
 $subscription = viabixGetCurrentSubscriptionRecord($tenantId);
 $tenantContext = viabixGetTenantContext($tenantId);
+if ($subscription) $subscription['fim_vigencia'] = viabixFimEfetivo($subscription);
 
 function subscriptionDaysUntil($dateValue) {
     if (!$dateValue) {
@@ -60,9 +61,8 @@ echo json_encode([
         'starts_at' => $subscription['inicio_vigencia'],
         'ends_at' => $subscription['fim_vigencia'],
         'days_remaining' => subscriptionDaysUntil($subscription['status'] === 'trial' ? $subscription['trial_ate'] : $subscription['fim_vigencia']),
-        'commercial_state' => $subscription['status'] === 'trial'
-            ? 'trial'
-            : (in_array($subscription['status'], ['inadimplente', 'suspensa', 'expirada'], true) ? 'payment_required' : 'active'),
+        'commercial_state' => empty($tenantContext['subscription_current']) ? 'payment_required'
+            : ($subscription['status'] === 'trial' ? 'trial' : 'active'),
         'plan' => [
             'id' => $subscription['plan_id'],
             'code' => $subscription['plan_code'],
@@ -78,7 +78,7 @@ echo json_encode([
                 'modulo_anvi' => (bool) $subscription['permite_modulo_anvi'],
                 'modulo_projetos' => (bool) $subscription['permite_modulo_projetos'],
                 'exportacao' => (bool) $subscription['permite_exportacao'],
-                'api' => (bool) $subscription['permite_api'],
+                'api' => $tenantContext['features']['api'],
                 'sso' => (bool) $subscription['permite_sso'],
             ]
         ]

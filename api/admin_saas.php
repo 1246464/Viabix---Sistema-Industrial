@@ -569,15 +569,17 @@ try {
             $stmt = $pdo->prepare("UPDATE tenants SET status = ?, trial_ate = {$trialUntilSql}, updated_at = NOW(), cancelado_em = CASE WHEN ? = 'cancelado' THEN NOW() ELSE cancelado_em END WHERE id = ?");
             $stmt->execute([$tenantStatus, $tenantStatus, $tenantId]);
 
+            $clearTrial = $subscriptionStatus === 'ativa' && $subscription['status'] === 'trial'
+                && viabixPrazoAutomatico($subscription);
             $stmt = $pdo->prepare("UPDATE subscriptions
                 SET status = ?,
                     trial_iniciado_em = CASE WHEN ? = 'trial' THEN NOW() ELSE trial_iniciado_em END,
                     trial_ate = CASE WHEN ? = 'trial' THEN {$trialUntilSql} ELSE trial_ate END,
-                    fim_vigencia = CASE WHEN ? = 'trial' THEN {$trialUntilSql} ELSE fim_vigencia END,
+                    fim_vigencia = CASE WHEN ? = 'trial' THEN {$trialUntilSql} WHEN ? = 1 AND fim_vigencia = trial_ate THEN NULL ELSE fim_vigencia END,
                     cancelada_em = CASE WHEN ? = 'cancelada' THEN NOW() ELSE cancelada_em END,
                     updated_at = NOW()
                 WHERE id = ?");
-            $stmt->execute([$subscriptionStatus, $subscriptionStatus, $subscriptionStatus, $subscriptionStatus, $subscriptionStatus, $subscription['id']]);
+            $stmt->execute([$subscriptionStatus, $subscriptionStatus, $subscriptionStatus, $subscriptionStatus, (int)$clearTrial, $subscriptionStatus, $subscription['id']]);
 
             $stmt = $pdo->prepare('INSERT INTO subscription_events (subscription_id, tenant_id, tipo_evento, origem, payload) VALUES (?, ?, ?, ?, ?)');
             $stmt->execute([

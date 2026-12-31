@@ -83,7 +83,7 @@ function setSubscriptionHeader(subscription) {
     document.getElementById('usersLimit').textContent = formatLimit(limits.users);
     document.getElementById('anvisLimit').textContent = formatLimit(limits.anvis_monthly);
     document.getElementById('projectsLimit').textContent = formatLimit(limits.active_projects);
-    document.getElementById('renewalDate').textContent = formatDate(subscription?.ends_at || subscription?.trial_until);
+    document.getElementById('renewalDate').textContent = formatDate(subscription?.status === 'trial' ? subscription.trial_until : subscription?.ends_at);
     document.getElementById('renewalLabel').textContent = subscription?.status === 'trial' ? 'Fim do trial' : 'Vencimento';
     document.getElementById('daysRemaining').textContent = subscription?.days_remaining != null ? subscription.days_remaining : '-';
 
@@ -93,6 +93,12 @@ function setSubscriptionHeader(subscription) {
         return;
     }
 
+    if (subscription.commercial_state === 'payment_required' && ['trial','ativa'].includes(subscription.status)) {
+        badge.textContent = 'Vigência encerrada';
+        badge.className = 'pill warn';
+        renderLifecycle('expirada');
+        return;
+    }
     badge.textContent = `Status: ${subscription.status}`;
     badge.className = `pill ${subscription.status === 'ativa' ? 'active' : 'warn'}`;
     renderLifecycle(subscription.status);

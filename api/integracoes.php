@@ -6,7 +6,7 @@ header('Cache-Control: no-store');
 $user = viabixRequireAdminSession();
 $tenant = $user['tenant_id'];
 $ctx = viabixGetTenantContext($tenant);
-if (!integracaoPlano($ctx)) integracaoErro('Disponível nos planos Pro e Enterprise.');
+if (!integracaoPlano($ctx)) integracaoErro(empty($ctx['subscription_current']) ? 'Confira a vigência da assinatura em Billing.' : 'Acesso não autorizado.');
 if (!viabixHasTable('integracao_chaves')) integracaoErro('Aplique a atualização do banco de integrações.',503);
 $enterprise = $ctx['plan_code'] === 'enterprise';
 $config = integracaoConfig($tenant);
@@ -34,6 +34,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         integracaoResposta(integracaoDados($ctx, (string)$_GET['recurso'], (int)($_GET['page']??1), 50, trim((string)($_GET['area']??'')),isset($_GET['ate']) ? (int)$_GET['ate'] : null));
     }
     integracaoResposta([
+        'paineis'=>integracaoPaineis($ctx), 'recursos'=>integracaoRecursos($ctx),
+        'exportacao'=>$ctx['features']['exportacao'], 'permite_sso'=>$enterprise && $ctx['features']['sso'],
         'plano'=>$ctx['plan_name'], 'enterprise'=>$enterprise, 'empresa'=>$ctx['tenant_nome'],
         'tenant'=>$tenant, 'ip'=>$_SERVER['REMOTE_ADDR'],
         'ips'=>$enterprise ? integracaoSql('SELECT ips FROM integracao_rede WHERE tenant_id=?',[$tenant])->fetchColumn() ?: '' : '',
@@ -69,7 +71,7 @@ switch ($action) {
         integracaoSql('DELETE FROM canais_nativos WHERE tenant_id=? AND canal=?',[$tenant,$id]);
         break;
     case 'gerar':
-        if ($value === '' || mb_strlen($value)>80 || !in_array($id,['anvis','projetos','indicadores','auditoria'],true)) {
+        if ($value === '' || mb_strlen($value)>80 || !in_array($id,integracaoRecursos($ctx),true)) {
             integracaoErro('Informe o nome e o recurso da chave.',422);
         }
         $token = 'vb_'.bin2hex(random_bytes(32));
@@ -85,7 +87,7 @@ switch ($action) {
         }
         break;
     case 'area':
-        if (!$enterprise) integracaoErro('Recurso Enterprise.');
+        if (!$enterprise || !$ctx['features']['modulo_projetos']) integracaoErro('Recurso Enterprise.');
         if (mb_strlen($value)>80 || !ctype_digit($id) ||
             !integracaoSql('SELECT id FROM projetos WHERE tenant_id=? AND id=?',[$tenant,$id])->fetchColumn()) {
             integracaoErro('Confira o projeto e a área.',422);

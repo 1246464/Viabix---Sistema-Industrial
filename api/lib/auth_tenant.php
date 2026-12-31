@@ -122,48 +122,17 @@ function viabixGetTenantContext($tenantId) {
         return $context;
     }
 
-    $stmt = $pdo->prepare(
-        "SELECT
-            s.id AS subscription_id,
-            s.status AS subscription_status,
-            s.ciclo AS subscription_cycle,
-            p.id AS plan_id,
-            p.codigo AS plan_code,
-            p.nome AS plan_name,
-            p.limite_usuarios,
-            p.limite_anvis_mensal,
-            p.limite_projetos_ativos,
-            p.permite_modulo_anvi,
-            p.permite_modulo_projetos,
-            p.permite_exportacao,
-            p.permite_api,
-            p.permite_sso
-         FROM subscriptions s
-         INNER JOIN plans p ON p.id = s.plan_id
-         WHERE s.tenant_id = ?
-         ORDER BY
-            CASE s.status
-                WHEN 'ativa' THEN 1
-                WHEN 'trial' THEN 2
-                WHEN 'inadimplente' THEN 3
-                WHEN 'suspensa' THEN 4
-                WHEN 'cancelada' THEN 5
-                ELSE 6
-            END,
-            s.updated_at DESC,
-            s.created_at DESC
-         LIMIT 1"
-    );
-    $stmt->execute([$tenantId]);
-    $subscription = $stmt->fetch();
+    $subscription = viabixGetCurrentSubscriptionRecord($tenantId);
+    if (!$subscription) return $context;
 
-    if (!$subscription) {
-        return $context;
-    }
-
-    $context['subscription_id'] = $subscription['subscription_id'];
-    $context['subscription_status'] = $subscription['subscription_status'];
-    $context['subscription_cycle'] = $subscription['subscription_cycle'];
+    $now = date('Y-m-d H:i:s');
+    $end = viabixFimEfetivo($subscription);
+    $context['subscription_current'] = ($end === null || $end > $now)
+        && ($subscription['status'] === 'ativa' ||
+            ($subscription['status'] === 'trial' && $subscription['trial_ate'] > $now));
+    $context['subscription_id'] = $subscription['id'];
+    $context['subscription_status'] = $subscription['status'];
+    $context['subscription_cycle'] = $subscription['ciclo'];
     $context['plan_id'] = $subscription['plan_id'];
     $context['plan_code'] = $subscription['plan_code'];
     $context['plan_name'] = $subscription['plan_name'];
@@ -176,7 +145,8 @@ function viabixGetTenantContext($tenantId) {
         'modulo_anvi' => (bool) $subscription['permite_modulo_anvi'],
         'modulo_projetos' => (bool) $subscription['permite_modulo_projetos'],
         'exportacao' => (bool) $subscription['permite_exportacao'],
-        'api' => (bool) $subscription['permite_api'],
+        'api' => $context['subscription_current'] && in_array($context['plan_code'], ['pro','enterprise'], true)
+            && (bool) $subscription['permite_api'],
         'sso' => (bool) $subscription['permite_sso'],
     ];
 

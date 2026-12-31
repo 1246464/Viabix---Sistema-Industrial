@@ -94,6 +94,7 @@ if ($user && isset($_SESSION['user_id'])) {
             }
 
             viabixPopulateSession($user, $tenantContext);
+            require_once __DIR__.'/lib/integracoes.php';
 
             $response = [
                 'success' => true,
@@ -125,6 +126,7 @@ if ($user && isset($_SESSION['user_id'])) {
                     'plano_codigo' => $_SESSION['plan_code'] ?? null,
                     'plano_nome' => $_SESSION['plan_name'] ?? null,
                 ],
+                'paineis' => $_SESSION['user_level'] === 'admin' ? integracaoPaineis($tenantContext) : [],
                 'features' => $_SESSION['features'] ?? []
             ];
             

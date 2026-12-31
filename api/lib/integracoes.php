@@ -21,13 +21,26 @@ function integracaoErro(string $msg, int $code = 403): void {
 }
 
 function integracaoPlano(array $ctx): bool {
-    return in_array($ctx['plan_code'], ['pro','enterprise'], true)
-        && in_array($ctx['subscription_status'], ['ativa','trial'], true)
-        && $ctx['features']['api'] && $ctx['tenant_status'] && viabixCanAccessTenant($ctx)[0]
-        && integracaoSql("SELECT 1 FROM subscriptions WHERE id=? AND tenant_id=?
-            AND (status='ativa' OR (status='trial' AND trial_ate>?))
-            AND (fim_vigencia IS NULL OR fim_vigencia>?)",
-            [$ctx['subscription_id'],$ctx['tenant_id'],date('Y-m-d H:i:s'),date('Y-m-d H:i:s')])->fetchColumn();
+    return !empty($ctx['features']['api']) && !empty($ctx['tenant_status']) && viabixCanAccessTenant($ctx)[0];
+}
+
+function integracaoPaineis(array $ctx): array {
+    if (!integracaoPlano($ctx)) return [];
+    $panels = ['api','webhooks','auditoria','conta','chat','chamados'];
+    $enterprise = $ctx['plan_code'] === 'enterprise';
+    if ($ctx['features']['modulo_anvi'] || $ctx['features']['modulo_projetos']) $panels[] = 'relatorio';
+    if ($ctx['features']['modulo_projetos']) {
+        $panels[] = 'integracoes';
+        if ($enterprise) $panels[] = 'areas';
+    }
+    if ($enterprise) $panels[] = 'acesso';
+    return $panels;
+}
+
+function integracaoRecursos(array $ctx): array {
+    $f = $ctx['features'];
+    return array_keys(array_filter(['anvis'=>$f['modulo_anvi'], 'projetos'=>$f['modulo_projetos'],
+        'indicadores'=>$f['modulo_anvi'] && $f['modulo_projetos'], 'auditoria'=>true]));
 }
 
 function integracaoConfig(string $tenant): array {

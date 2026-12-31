@@ -10,13 +10,19 @@ function element(id) {
 const requests = [];
 let renders = 0;
 const context = {
-    console: { error() {} }, window: { location: {} },
+    console: { error() {} }, window: { location: {}, addEventListener() {} },
     document: { getElementById: element, addEventListener() {} },
     ViabixApiCore: { getDashboardStats(filters) { return new Promise((resolve, reject) => requests.push({ filters, resolve, reject })); } }
 };
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js/dashboard-home.js'), 'utf8'), context);
 context.renderizarInsightsOperacionais = () => renders++;
+for (const anvi of [true, false]) for (const projetos of [true, false]) {
+    context.aplicarPermissoesDePlano({modulo_anvi:anvi, modulo_projetos:projetos});
+    for (const id of ['moduleAnvi','quickNewAnvi','moduleViabilidade','quickViability']) assert.equal(element(id).hidden, !anvi);
+    for (const id of ['moduleProjetos','quickProjects']) assert.equal(element(id).hidden, !projetos);
+    for (const id of ['moduleDiagnostico','quickDiagnostics']) assert.equal(element(id).hidden, !(anvi && projetos));
+}
 const result = total => ({ _ok: true, success: true, anvis: total });
 (async () => {
     const first = context.carregarEstatisticas();
