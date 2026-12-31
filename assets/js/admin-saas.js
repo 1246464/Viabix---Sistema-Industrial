@@ -20,6 +20,26 @@ const paymentStatusFilter = document.getElementById('paymentStatusFilter');
 const paymentPeriodFilter = document.getElementById('paymentPeriodFilter');
 const paymentFilterButton = document.getElementById('paymentFilterButton');
 
+const masterMode = new URLSearchParams(location.search).has('master');
+const adminEndpoint = masterMode ? 'api/master.php?op=panel&' : 'api/admin_saas.php?';
+async function readPanel(response) {
+    if (masterMode && response.status === 401) location.replace('master.html');
+    // Todos os textos vindos das empresas são dados, inclusive nas tabelas e atributos.
+    const escape = {'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'};
+    return JSON.parse(await response.text(), (key,value) => typeof value === 'string'
+        ? value.replace(/[&<>"']/g, c => escape[c]) : value);
+}
+document.addEventListener('click', async event => {
+    const button = event.target.closest('button[data-op]');
+    if (!button) return;
+    const {op,id,status,sub,hook} = button.dataset;
+    try {
+        if (op === 'detail') await loadTenantDetail(id);
+        if (op === 'plan') await changePlan(id);
+        if (op === 'status') await updateTenantStatus(id,status,sub,sub==='trial'?14:null);
+        if (op === 'retry') await reprocessWebhook(Number(hook),id || null);
+    } catch (e) { showAlert(e.message); }
+});
 let overview = null;
 let selectedTenantId = null;
 
@@ -145,7 +165,7 @@ function renderTenantRows() {
                 <div class="muted">${tenant.invoices_vencidas || 0} vencidas</div>
             </td>
             <td>
-                <button type="button" onclick="loadTenantDetail('${tenant.id}')">Abrir</button>
+                <button type="button" data-op="detail" data-id="${tenant.id}">Abrir</button>
             </td>
         </tr>
     `).join('');
@@ -172,25 +192,25 @@ function renderTenantDetail(detail) {
             <h3>Plano atual</h3>
             <div>${tenant.plan_name || '-'} · ${tenant.plan_code || '-'}</div>
             <div class="muted">${tenant.ciclo || '-'} · ${formatCurrency(tenant.valor_contratado)}</div>
-            <div class="muted">Vigência até ${formatDate(tenant.fim_vigencia || tenant.trial_ate)}</div>
+            <div class="muted">Vigência até ${formatDate(tenant.subscription_status === 'trial' ? tenant.trial_ate : tenant.fim_vigencia)}</div>
         </div>
 
         <div class="detail-section">
             <h3>Trocar plano</h3>
             ${renderPlansSelect(overview.plans || [], tenant.plan_code)}
             <div class="detail-actions">
-                <button type="button" onclick="changePlan('${tenant.id}')">Aplicar plano selecionado</button>
+                <button type="button" data-op="plan" data-id="${tenant.id}">Aplicar plano selecionado</button>
             </div>
         </div>
 
         <div class="detail-section">
             <h3>Status operacional</h3>
             <div class="detail-actions">
-                <button type="button" onclick="updateTenantStatus('${tenant.id}', 'trial', 'trial', 14)">Reabrir trial 14 dias</button>
-                <button type="button" onclick="updateTenantStatus('${tenant.id}', 'ativo', 'ativa')">Ativar conta</button>
-                <button type="button" onclick="updateTenantStatus('${tenant.id}', 'suspenso', 'suspensa')">Suspender conta</button>
-                <button type="button" onclick="updateTenantStatus('${tenant.id}', 'inadimplente', 'inadimplente')">Marcar inadimplência</button>
-                <button type="button" onclick="updateTenantStatus('${tenant.id}', 'cancelado', 'cancelada')">Cancelar conta</button>
+                <button type="button" data-op="status" data-id="${tenant.id}" data-status="trial" data-sub="trial">Reabrir trial 14 dias</button>
+                <button type="button" data-op="status" data-id="${tenant.id}" data-status="ativo" data-sub="ativa">Ativar conta</button>
+                <button type="button" data-op="status" data-id="${tenant.id}" data-status="suspenso" data-sub="suspensa">Suspender conta</button>
+                <button type="button" data-op="status" data-id="${tenant.id}" data-status="inadimplente" data-sub="inadimplente">Marcar inadimplência</button>
+                <button type="button" data-op="status" data-id="${tenant.id}" data-status="cancelado" data-sub="cancelada">Cancelar conta</button>
             </div>
         </div>
 
@@ -268,7 +288,7 @@ function renderTenantDetail(detail) {
                             <td>${webhook.event_type}<div class="muted">${webhook.provider} · ${webhook.event_id}</div></td>
                             <td>
                                 ${webhook.erro_processamento ? 'erro' : (webhook.processado ? 'processado' : 'pendente')}
-                                ${webhook.erro_processamento ? `<div class="muted">${webhook.erro_processamento}</div><button type="button" class="inline-action" onclick="reprocessWebhook(${webhook.id}, '${tenant.id}')">Reprocessar</button>` : ''}
+                                ${webhook.erro_processamento ? `<div class="muted">${webhook.erro_processamento}</div><button type="button" class="inline-action" data-op="retry" data-hook="${webhook.id}" data-id="${tenant.id || ''}">Reprocessar</button>` : ''}
                             </td>
                             <td>${formatDateTime(webhook.created_at)}</td>
                         </tr>
@@ -309,8 +329,8 @@ function renderIntegration(integration) {
 
 async function loadOverview() {
     hideAlert();
-    const response = await fetch('api/admin_saas.php?action=overview', { credentials: 'include' });
-    const data = await response.json();
+    const response = await fetch(adminEndpoint + 'action=overview', { credentials: 'include' });
+    const data = await readPanel(response);
 
     if (!response.ok || !data.success) {
         throw new Error(data.message || 'Falha ao carregar overview admin.');
@@ -330,7 +350,7 @@ function renderGlobalWebhooks(webhooks) {
             <td>${webhook.nome_fantasia || '-'}<div class="muted">${webhook.slug || 'sem tenant'}</div></td>
             <td>
                 ${webhook.erro_processamento ? badge('erro') : badge(webhook.processado ? 'processado' : 'pendente')}
-                ${webhook.erro_processamento ? `<button type="button" class="inline-action" onclick="reprocessWebhook(${webhook.id}${webhook.tenant_id ? `, '${webhook.tenant_id}'` : ''})">Reprocessar</button>` : ''}
+                ${webhook.erro_processamento ? `<button type="button" class="inline-action" data-op="retry" data-hook="${webhook.id}" data-id="${webhook.tenant_id || ''}">Reprocessar</button>` : ''}
             </td>
             <td>${formatDateTime(webhook.created_at)}${webhook.erro_processamento ? `<div class="muted">${webhook.erro_processamento}</div>` : ''}</td>
         </tr>
@@ -345,8 +365,8 @@ async function loadGlobalWebhooks() {
         limit: '100'
     });
 
-    const response = await fetch(`api/admin_saas.php?action=webhooks&${params.toString()}`, { credentials: 'include' });
-    const data = await response.json();
+    const response = await fetch(adminEndpoint + `action=webhooks&${params.toString()}`, { credentials: 'include' });
+    const data = await readPanel(response);
 
     if (!response.ok || !data.success) {
         throw new Error(data.message || 'Falha ao carregar webhooks filtrados.');
@@ -374,8 +394,8 @@ async function loadGlobalPayments() {
         limit: '100'
     });
 
-    const response = await fetch(`api/admin_saas.php?action=payments&${params.toString()}`, { credentials: 'include' });
-    const data = await response.json();
+    const response = await fetch(adminEndpoint + `action=payments&${params.toString()}`, { credentials: 'include' });
+    const data = await readPanel(response);
 
     if (!response.ok || !data.success) {
         throw new Error(data.message || 'Falha ao carregar pagamentos filtrados.');
@@ -386,8 +406,8 @@ async function loadGlobalPayments() {
 
 async function loadTenantDetail(tenantId) {
     selectedTenantId = tenantId;
-    const response = await fetch(`api/admin_saas.php?action=detail&tenant_id=${encodeURIComponent(tenantId)}`, { credentials: 'include' });
-    const data = await response.json();
+    const response = await fetch(adminEndpoint + `action=detail&tenant_id=${encodeURIComponent(tenantId)}`, { credentials: 'include' });
+    const data = await readPanel(response);
 
     if (!response.ok || !data.success) {
         throw new Error(data.message || 'Falha ao carregar detalhes do tenant.');
@@ -404,13 +424,13 @@ async function updateTenantStatus(tenantId, tenantStatus, subscriptionStatus, tr
             payload.trial_days = trialDays;
         }
 
-        const response = await fetch('api/admin_saas.php?action=update_status', {
+        const response = await fetch(adminEndpoint + 'action=update_status', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': window.viabixCsrfToken || '' },
             credentials: 'include',
             body: JSON.stringify(payload)
         });
-        const data = await response.json();
+        const data = await readPanel(response);
         if (!response.ok || !data.success) {
             throw new Error(data.message || 'Não foi possível atualizar o status.');
         }
@@ -437,13 +457,13 @@ async function changePlan(tenantId) {
     }
 
     try {
-        const response = await fetch('api/admin_saas.php?action=change_plan', {
+        const response = await fetch(adminEndpoint + 'action=change_plan', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': window.viabixCsrfToken || '' },
             credentials: 'include',
             body: JSON.stringify({ tenant_id: tenantId, plan_code: planCode, cycle: 'mensal' })
         });
-        const data = await response.json();
+        const data = await readPanel(response);
         if (!response.ok || !data.success) {
             throw new Error(data.message || 'Não foi possível alterar o plano.');
         }
@@ -462,13 +482,13 @@ async function reprocessWebhook(webhookId, tenantId = null) {
     hideAlert();
 
     try {
-        const response = await fetch('api/admin_saas.php?action=reprocess_webhook', {
+        const response = await fetch(adminEndpoint + 'action=reprocess_webhook', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': window.viabixCsrfToken || '' },
             credentials: 'include',
             body: JSON.stringify({ webhook_id: webhookId })
         });
-        const data = await response.json();
+        const data = await readPanel(response);
         if (!response.ok || !data.success) {
             throw new Error(data.message || 'Não foi possível reprocessar o webhook.');
         }
@@ -519,8 +539,28 @@ paymentFilterButton.addEventListener('click', async () => {
     }
 });
 
+window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
 document.addEventListener('DOMContentLoaded', async () => {
     try {
+        const session = await (await fetch(masterMode ? 'api/master.php' : 'api/check_session.php', {cache:'no-store'})).json();
+        if (masterMode ? !session.authenticated : !session.user?.admin_saas) {
+            location.replace(masterMode ? 'master.html' : 'dashboard.html');
+            return;
+        }
+        window.viabixCsrfToken = session.csrf_token;
+        if (masterMode) {
+            document.getElementById('adminBack').hidden = true;
+            const logout = document.getElementById('logoutMaster');
+            logout.hidden = false;
+            logout.onclick = async () => {
+                const response = await fetch('api/master.php?op=logout',{method:'POST',body:'{}',
+                    headers:{'Content-Type':'application/json','X-CSRF-Token':session.csrf_token}});
+                if (response.ok) location.replace('master.html');
+                else showAlert('Recarregue a página para sair.');
+            };
+            setTimeout(() => location.reload(), 900000);
+        }
+        document.getElementById('content-wrapper').style.display = 'block';
         await loadOverview();
         await loadGlobalWebhooks();
         await loadGlobalPayments();

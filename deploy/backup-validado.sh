@@ -39,7 +39,7 @@ for t in tenants usuarios projetos anvis; do
 done
 echo "VIABIX_BACKUP restored" >&3
 phase=migrations
-for f in planos_integracoes seguranca_automacao; do
+for f in planos_integracoes seguranca_automacao master; do
   git show "$TARGET_REF:BD/$f.sql" | mysql "$tmp"
 done
 phase=schema

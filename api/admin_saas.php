@@ -3,10 +3,19 @@ require_once 'config.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-$admin = viabixRequireAdminSession();
-if (!viabixPlatformAdmin($admin['id'])) {
-    http_response_code(403);
-    exit(json_encode(['success' => false, 'message' => 'Acesso restrito à administração da plataforma.']));
+if (defined('VIABIX_MASTER_PANEL')) {
+    $admin = ['id'=>null, 'login'=>'Master', 'source'=>'master'];
+} else {
+    $admin = viabixRequireAdminSession();
+    if (!viabixPlatformAdmin($admin['id'])) {
+        http_response_code(403);
+        exit(json_encode(['success' => false, 'message' => 'Acesso restrito à administração da plataforma.']));
+    }
+}
+
+function adminSaasLog($id,$action,$description,$entity,$target) {
+    if (defined('VIABIX_MASTER_PANEL')) masterAudit($action,$target);
+    else viabixLogActivity($id,$action,$description,$entity,$target);
 }
 viabixEnsureBillingSchema();
 
@@ -375,7 +384,7 @@ function adminSaasReprocessWebhook($webhookId, $admin) {
 
     $pdo->commit();
 
-    viabixLogActivity($admin['id'], 'admin_webhook_reprocess', 'Reprocessou webhook com erro', 'webhook', (string) $webhookId);
+    adminSaasLog($admin['id'], 'admin_webhook_reprocess', 'Reprocessou webhook com erro', 'webhook', (string) $webhookId);
 
     return [
         'webhook_id' => (int) $webhookId,
@@ -597,7 +606,7 @@ try {
 
             $pdo->commit();
 
-            viabixLogActivity($admin['id'], 'admin_tenant_status_update', 'Atualizou status operacional de tenant', 'tenant', $tenantId);
+            adminSaasLog($admin['id'], 'admin_tenant_status_update', 'Atualizou status operacional de tenant', 'tenant', $tenantId);
 
             echo json_encode(['success' => true, 'message' => 'Status do tenant atualizado com sucesso.']);
             break;
@@ -665,7 +674,7 @@ try {
 
             $pdo->commit();
 
-            viabixLogActivity($admin['id'], 'admin_plan_change', 'Alterou plano do tenant', 'tenant', $tenantId);
+            adminSaasLog($admin['id'], 'admin_plan_change', 'Alterou plano do tenant', 'tenant', $tenantId);
 
             echo json_encode(['success' => true, 'message' => 'Plano alterado com sucesso.']);
             break;

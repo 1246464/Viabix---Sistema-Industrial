@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>Acesso Master · Via Bix</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100svh;padding:28px 16px;display:grid;place-items:center;background:linear-gradient(135deg,#e1f0e6,#f8f9f6);color:#132f2c;font:16px/1.45 system-ui,sans-serif}
+main{width:min(100%,460px);padding:clamp(20px,5vw,40px);background:white;border-radius:24px;box-shadow:0 18px 50px #16382912}
+header{display:flex;align-items:center;gap:10px;font-size:19px;font-weight:800}
+svg{width:36px;height:36px}
+h1{margin:25px 0 2px;font-size:29px;line-height:1.2;letter-spacing:-.7px}
+p{margin:8px 0 20px;color:#49625d}
+label{display:block;margin:16px 0 0;font-size:14px;font-weight:650}
+input,button{width:100%;padding:13px;border-radius:11px;font:inherit;font-size:16px}
+input{margin-top:5px;border:1px solid #afc3bb;color:#132f2c;background:#fbfcfb}
+button{border:0;background:#19623a;color:white;font-weight:700;cursor:pointer;margin-top:18px}
+button:disabled{opacity:.55}
+#mode{margin-top:6px;background:white;color:#19623a;font-size:15px}
+#message{color:#992e20;margin:12px 0 0}
+#setup{padding:13px;background:#edf6ef;margin:15px 0;border-radius:12px;font-size:14px}
+code{display:block;font-size:16px;margin:10px 0;overflow-wrap:anywhere;user-select:all}
+:focus-visible{outline:3px solid #5b9d72;outline-offset:2px}
+</style>
+<script defer src="assets/js/master.js"></script>
+</head>
+<body>
+<main>
+<header><svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" fill="#19623a" rx="12"/><path d="M9 11l10 19 12-21M16 11l4 7" stroke="white" stroke-width="4" fill="none"/></svg>Via Bix</header>
+<h1 id="title">Acesso Master</h1>
+<p id="intro">Administração geral da plataforma</p>
+<form id="access" method="post">
+<label>E-mail do administrador<input id="email" type="email" autocomplete="username" required></label>
+<label id="invitation" hidden>Convite de uso único<input id="invite" type="password" autocomplete="off" disabled required></label>
+<div id="setup" hidden>Adicione uma conta no seu aplicativo autenticador. Escolha inserir uma chave manualmente, use o nome “Via Bix Master” e selecione a opção baseada em tempo.
+<code id="secret"></code>Guarde essa chave em local seguro para recuperação. A configuração expira em 10 minutos.</div>
+<div id="credentials">
+<label><span id="passLabel">Senha Master</span><input type="password" id="password" autocomplete="current-password" minlength="14" maxlength="72" required></label>
+<label>Código do autenticador<input type="text" inputmode="numeric" id="otp" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="6 dígitos" required></label>
+</div>
+<div id="message" role="alert"></div>
+<button id="submit" disabled>Entrar no painel</button>
+<button id="mode" type="button">Primeiro acesso com convite</button>
+</form>
+</main>
+</body></html>
