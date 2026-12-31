@@ -118,6 +118,13 @@ for path in "master.php?op=panel&action=overview" seguranca.php integracoes.php 
   phase=$path
   [[ $(curl --max-time 10 -sS -o /dev/null -w '%{http_code}' "$base/api/$path") == 401 ]]
 done
+# Emissão única do primeiro convite deste servidor. Somente o resumo do
+# convite é enviado ao operador CLI. Nenhum usuário comercial é alterado.
+if [[ ${BRANCH:-} == main && $prev == 4ffe4ff1cde96895705a2c4b0ec510273e6b939d && -f /etc/cron.d/viabix-backup ]]; then
+  phase=convite_master
+  printf '%s' 'baa9133e13b845b3f15771e2beaba19b6179a756b49a1c338f06781f47717231' | php scripts/master-convite.php
+  echo "VIABIX_RELEASE convite Master emitido" >&3
+fi
 trap - ERR
 echo "VIABIX_RELEASE OK $(git rev-parse --short HEAD) banco, sessão, páginas e permissões" >&3
 if [[ -f /etc/cron.d/viabix-backup ]]; then echo 'VIABIX_RELEASE cron backup presente' >&3; fi
