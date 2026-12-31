@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; style-src 'unsafe-inline'">
+<title>Meu perfil · Via Bix</title>
+<style>
+*{box-sizing:border-box} [hidden]{display:none!important}
+body{margin:0;background:#f1f6f2;color:#15342e;font:16px/1.5 system-ui,sans-serif}
+header{background:white;border-bottom:1px solid #deebe1}
+header div,main{width:min(100% - 32px,800px);margin:auto}
+header div,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header div{padding:18px 0}strong{font-size:21px;letter-spacing:-.6px}
+a{color:#16603c;font-weight:650;font-size:14px}
+main{padding:36px 0 60px;overflow-wrap:anywhere}
+h1,h2,p{margin:0}h1{font-size:clamp(26px,5vw,34px);letter-spacing:-1px}h2{font-size:20px}
+p,small{color:#536a64;font-size:14px}
+nav{justify-content:start;margin-top:24px;gap:6px}nav button{color:#34564b;background:transparent}
+nav button[aria-pressed=true]{background:#d7ebdf;color:#124b30}
+form,section{background:white;border:1px solid #deebe1;border-radius:20px;padding:clamp(18px,4vw,32px);box-shadow:0 8px 28px #17392708;margin-top:15px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin:22px 0 12px}
+.wide{grid-column:1/-1}label{font-size:14px;font-weight:650;min-width:0}
+input,select,button{font:inherit;padding:12px 14px;border-radius:10px}
+input,select{width:100%;display:block;margin-top:6px;border:1px solid #b8cbc1;background:white;color:#14352c;font-size:16px;font-weight:400}
+input[readonly]{background:#f3f7f4;color:#4a625a}
+button{border:none;font-weight:650;font-size:14px;color:white;background:#196139;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}button:focus-visible,input:focus,select:focus,a:focus-visible{outline:3px solid #81bb99;outline-offset:2px}
+footer{margin-top:23px;border-top:1px solid #deeae3;padding-top:20px}
+.pending,#notice:not(:empty){font-size:14px;background:#e3f4e9;padding:14px;border-radius:10px;margin-top:15px}
+.pending{background:#fff6da}.pending button{color:#684900;background:transparent;text-decoration:underline;padding:6px}
+#notice.error:not(:empty){background:#ffebe5;color:#832c19}
+#verify p{margin:12px 0 20px}
+@media(max-width:560px){.grid{grid-template-columns:1fr;gap:14px}main{padding-top:22px}footer button{width:100%}nav button{padding:10px}}
+</style>
+<script defer src="assets/js/perfil.js?v=1"></script>
+</head>
+<body>
+<header><div><strong>Via Bix</strong><a href="dashboard.html" id="back">Voltar ao dashboard</a></div></header>
+<main>
+<h1 id="title">Meu perfil</h1><p id="company"></p>
+<nav hidden id="tabs"><button id="personal">Meus dados</button><button id="billing">Empresa e cobrança</button></nav>
+<div id="notice" role="status" tabindex="-1"></div>
+<section hidden id="verify"><h2>Confirme o novo e-mail</h2><p>Continue somente se você reconhece a solicitação enviada para este endereço.</p><button id="confirm">Confirmar e-mail</button></section>
+<form id="usuario" hidden method="post">
+<h2>Dados pessoais</h2>
+<div class="grid">
+<label class="wide">Nome completo<input name="nome" autocomplete="name" required maxlength="100"></label>
+<label>Login<input name="login" readonly></label>
+<label>Permissão<input name="nivel" readonly></label>
+<label class="wide">E-mail de acesso<input name="email" type="email" autocomplete="email" required maxlength="160"></label>
+<label class="wide" id="reauth" hidden>Senha atual para alterar o e-mail<input type="password" name="senha" autocomplete="current-password" disabled></label>
+</div>
+<p>O novo e-mail só passa a valer depois da confirmação. O link expira em 30 minutos.</p>
+<div class="pending" hidden><span></span> <button type="button">Cancelar troca</button></div>
+<footer><a href="seguranca.html">Autenticação em dois fatores</a><button>Salvar dados</button></footer>
+</form>
+<form id="empresa" hidden method="post">
+<h2>Empresa e cobrança</h2>
+<p>Estas informações são compartilhadas pela empresa.</p>
+<div class="grid">
+<label>Nome fantasia<input name="nome_fantasia" required maxlength="150"></label>
+<label>Razão social<input name="razao_social" maxlength="180"></label>
+<label>CNPJ<input name="cnpj" maxlength="18"></label>
+<label>Telefone com DDD<input name="telefone" type="tel" maxlength="30"></label>
+<label class="wide">E-mail financeiro<input type="email" name="email_financeiro" maxlength="160"></label>
+<label class="wide">Forma de pagamento para novas cobranças<select name="metodo"><option value="UNDEFINED">Escolher ao pagar</option><option value="PIX">Pix</option><option value="BOLETO">Boleto</option><option value="CREDIT_CARD">Cartão de crédito</option></select></label>
+</div>
+<p id="gateway"></p>
+<p>O novo e-mail financeiro exige confirmação. As faturas abertas continuam como estão. Informe dados de cartão apenas na página do provedor.</p>
+<div class="pending" hidden><span></span> <button type="button">Cancelar troca</button></div>
+<footer><a href="billing.html">Ver assinatura e faturas</a><button>Salvar cobrança</button></footer>
+</form>
+</main>
+</body></html>

@@ -438,8 +438,7 @@ function adminSaasTenantDetail($tenantId) {
             'SELECT id, login, email, nome, nivel, ativo, ultimo_acesso, data_criacao
              FROM usuarios
              WHERE tenant_id = ?
-             ORDER BY data_criacao DESC
-             LIMIT 20'
+             ORDER BY data_criacao DESC'
         );
         $stmt->execute([$tenantId]);
         $users = $stmt->fetchAll();

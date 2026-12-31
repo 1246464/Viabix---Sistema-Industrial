@@ -81,7 +81,7 @@ fi
 php -r 'require "bootstrap_env.php"; if(strlen(base64_decode(viabix_env("VIABIX_MFA_KEY",""),true))!==32) exit(1);'
 cp -p .env "$private/env.after"
 phase=migracao
-for f in planos_integracoes seguranca_automacao master; do
+for f in planos_integracoes seguranca_automacao master perfil; do
   git show "$TARGET_REF:BD/$f.sql" | mysql "$db"
 done
 echo "VIABIX_RELEASE banco atualizado" >&3
@@ -109,15 +109,29 @@ curl -fsS --max-time 15 "${HEALTHCHECK_URL:-$base/api/healthcheck.php?scope=read
 php -r '$r=json_decode(file_get_contents($argv[1]),true); exit(($r["checks"]["database"]["status"]??"")==="ok" ? 0 : 1);' "$private/ready"
 curl -fsS --max-time 15 "$base/api/check_session.php" > "$private/session"
 php -r '$r=json_decode(file_get_contents($argv[1]),true); exit(isset($r["csrf_token"]) && $r["logado"]===false ? 0 : 1);' "$private/session"
-for file in master.html admin_saas.html login.html dashboard.html diagnostico.html integracoes.html seguranca.html; do
+for file in perfil.html master.html admin_saas.html login.html dashboard.html diagnostico.html integracoes.html seguranca.html; do
   phase=$file
   curl -fsS --max-time 10 "$base/$file" > "$private/page"
   cmp "$file" "$private/page"
 done
-for path in "master.php?op=panel&action=overview" seguranca.php integracoes.php v1/index.php; do
+for path in "master.php?op=panel&action=overview" perfil.php seguranca.php integracoes.php v1/index.php; do
   phase=$path
   [[ $(curl --max-time 10 -sS -o /dev/null -w '%{http_code}' "$base/api/$path") == 401 ]]
 done
+# A presença de um transporte não confirma a entrega em uma caixa postal.
+if php -r '
+require "bootstrap_env.php";
+$provider=getenv("MAIL_PROVIDER") ?: "smtp";
+$ready=match($provider) {
+    "sendgrid" => (bool)getenv("MAIL_SENDGRID_API_KEY"),
+    "mailgun" => getenv("MAIL_MAILGUN_API_KEY") && getenv("MAIL_MAILGUN_DOMAIN"),
+    default => function_exists("mail") && is_executable(explode(" ",trim(ini_get("sendmail_path")))[0])
+};
+exit($ready ? 0 : 1);'; then
+  echo "VIABIX_RELEASE transporte de email detectado" >&3
+else
+  echo "VIABIX_RELEASE verificar transporte de email" >&3
+fi
 trap - ERR
 echo "VIABIX_RELEASE OK $(git rev-parse --short HEAD) banco, sessão, páginas e permissões" >&3
 if [[ -f /etc/cron.d/viabix-backup ]]; then echo 'VIABIX_RELEASE cron backup presente' >&3; fi

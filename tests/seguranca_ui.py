@@ -18,7 +18,7 @@ def check():
         page.fill('#senha',PASSWORD)
         page.click('form button')
         page.wait_for_selector('#segredo')
-        page.fill('#codigo',otp(page.inner_text('#segredo'),-1))
+        page.fill('#codigo',otp(page.inner_text('#segredo')))
         page.click('form button')
         page.wait_for_selector('pre')
         codes = page.inner_text('pre').splitlines()

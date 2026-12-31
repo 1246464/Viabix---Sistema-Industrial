@@ -8,6 +8,10 @@ if (!defined('VIABIX_APP')) {
     exit('Acesso direto não permitido.');
 }
 
+function viabixMetodoCobranca($tenantId): string {
+    return mfaQuery('SELECT metodo FROM perfil_cobranca WHERE tenant_id=?',[$tenantId])->fetchColumn() ?: 'UNDEFINED';
+}
+
 function viabixListActivePlans() {
     global $pdo;
 
@@ -242,9 +246,8 @@ function viabixEnsureAsaasCustomer($tenantId, $subscriptionId = null) {
         $customerId = $stmt->fetchColumn() ?: null;
     }
 
-    if ($customerId) {
-        return $customerId;
-    }
+    $sync = mfaQuery('SELECT sincronizar FROM perfil_cobranca WHERE tenant_id=? FOR UPDATE',[$tenantId])->fetchColumn();
+    if ($customerId && !$sync) return $customerId;
 
     $profile = viabixGetTenantBillingProfile($tenantId);
     if (!$profile) {
@@ -265,8 +268,14 @@ function viabixEnsureAsaasCustomer($tenantId, $subscriptionId = null) {
         return $value !== null && $value !== '';
     });
 
+    if ($customerId) {
+        viabixAsaasRequest('PUT','/customers/'.rawurlencode($customerId),$payload);
+        mfaQuery('UPDATE perfil_cobranca SET sincronizar=0 WHERE tenant_id=?',[$tenantId]);
+        return $customerId;
+    }
     $response = viabixAsaasRequest('POST', '/customers', $payload);
     $customerId = $response['id'] ?? null;
+    if ($customerId && $sync) mfaQuery('UPDATE perfil_cobranca SET sincronizar=0 WHERE tenant_id=?',[$tenantId]);
 
     if (!$customerId) {
         throw new RuntimeException('Asaas não retornou o identificador do cliente.');
@@ -290,7 +299,7 @@ function viabixCreateAsaasPayment($tenantId, $subscription, $plan, $amount, $cyc
 
     $payload = [
         'customer' => $customerId,
-        'billingType' => 'UNDEFINED',
+        'billingType' => viabixMetodoCobranca($tenantId),
         'value' => round((float) $amount, 2),
         'dueDate' => $dueDate->format('Y-m-d'),
         'description' => $description,

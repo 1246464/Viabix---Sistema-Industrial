@@ -189,6 +189,7 @@ function renderTenantDetail(detail) {
         </div>
 
         <div class="detail-section">
+            ${masterMode ? `<p><a href="perfil.html?empresa=${encodeURIComponent(tenant.id)}">Editar empresa e cobrança</a></p>` : ''}
             <h3>Plano atual</h3>
             <div>${tenant.plan_name || '-'} · ${tenant.plan_code || '-'}</div>
             <div class="muted">${tenant.ciclo || '-'} · ${formatCurrency(tenant.valor_contratado)}</div>
@@ -215,13 +216,14 @@ function renderTenantDetail(detail) {
         </div>
 
         <div class="detail-section">
-            <h3>Usuários recentes</h3>
+            <h3>Usuários da empresa</h3>
             <table class="mini-table">
                 <thead><tr><th>Login</th><th>Nível</th><th>Status</th></tr></thead>
                 <tbody>
                     ${(users || []).length ? users.map((user) => `
                         <tr>
-                            <td>${user.nome}<div class="muted">${user.login}</div></td>
+                            <td>${user.nome}<div class="muted">${user.login}</div>
+                            ${masterMode ? `<a href="perfil.html?empresa=${encodeURIComponent(tenant.id)}&amp;usuario=${encodeURIComponent(user.id)}">Editar cadastro</a>` : ''}</td>
                             <td>${user.nivel}</td>
                             <td>${user.ativo ? 'ativo' : 'inativo'}</td>
                         </tr>

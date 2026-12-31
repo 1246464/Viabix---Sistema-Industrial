@@ -289,7 +289,7 @@ function handlePasswordReset() {
     $tokenHash = hash('sha256', $token);
     
     $stmt = $pdo->prepare('
-        SELECT id, user_id, expires_at, used_at
+        SELECT id, user_id, email, expires_at, used_at
         FROM password_reset_tokens
         WHERE token_hash = ? LIMIT 1
     ');
@@ -319,6 +319,14 @@ function handlePasswordReset() {
     try {
         $pdo->beginTransaction();
         
+        // Serializar com a confirmação do novo endereço e invalidar links antigos.
+        $current = mfaQuery('SELECT email FROM usuarios WHERE id=? FOR UPDATE',[$tokenRecord['user_id']])->fetchColumn();
+        if (!$current || strcasecmp($current,$tokenRecord['email'])!==0 ||
+            !mfaQuery('SELECT 1 FROM password_reset_tokens WHERE id=? AND used_at IS NULL AND expires_at>NOW() FOR UPDATE',[$tokenRecord['id']])->fetchColumn()) {
+            $pdo->rollBack();
+            http_response_code(400);
+            exit(json_encode(['success'=>false,'message'=>'Link de recuperação inválido.']));
+        }
         // Atualizar senha do usuário
         $hashedPassword = hashPassword($newPassword);
         $stmt = $pdo->prepare('UPDATE usuarios SET senha = ? WHERE id = ?');

@@ -72,6 +72,17 @@ def run():
     other,_=signup('starter')
     target=other.get(ROOT+'api/check_session.php').json()['tenant']['id']
     master.headers['X-CSRF-Token']=master.get(api).json()['csrf_token']
+    from perfil_local import payload
+    profile=panel+'perfil&empresa='+target
+    company=master.get(profile).json()['empresa']
+    assert master.post(profile,json=payload(company,'empresa',nome_fantasia='Empresa corrigida')).ok
+    assert other.get(ROOT+'api/check_session.php').json()['tenant']['nome']=='Empresa corrigida'
+    uid=other.get(ROOT+'api/check_session.php').json()['user']['id']
+    person=profile+'&usuario='+str(uid)
+    user=master.get(person).json()['usuario']
+    assert master.post(person,json=payload(user,'usuario',nome='Nome corrigido')).ok
+    assert other.get(ROOT+'api/check_session.php').json()['user']['nome']=='Nome corrigido'
+    assert master.get(panel+'perfil&empresa='+before['tenant']['id']+'&usuario='+str(uid)).status_code==404
     r=master.post(panel+'update_status',json=dict(tenant_id=target,tenant_status='ativo',subscription_status='ativa'))
     assert r.ok and r.json()['success'],r.status_code
     assert other.get(ROOT+'api/check_session.php').json()['subscription']['status']=='ativa'

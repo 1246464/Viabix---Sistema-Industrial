@@ -157,12 +157,12 @@ function viabixSendEmailSendGrid($email) {
         'subject' => $email['subject'],
         'content' => [
             [
-                'type' => 'text/html',
-                'value' => $email['html']
-            ],
-            [
                 'type' => 'text/plain',
                 'value' => $email['text']
+            ],
+            [
+                'type' => 'text/html',
+                'value' => $email['html']
             ]
         ]
     ];
@@ -192,7 +192,7 @@ function viabixSendEmailSendGrid($email) {
         $headers = $http_response_header ?? [];
         
         // Check for 202 Accepted status
-        $status_code = 202;
+        $status_code = 0;
         foreach ($headers as $header) {
             if (strpos($header, 'HTTP') === 0) {
                 preg_match('/HTTP\/\d\.\d (\d+)/', $header, $matches);
@@ -200,7 +200,7 @@ function viabixSendEmailSendGrid($email) {
             }
         }
         
-        if ($status_code === 202) {
+        if ($response !== false && $status_code === 202) {
             return [
                 'success' => true,
                 'message' => 'Email sent via SendGrid',
@@ -264,7 +264,7 @@ function viabixSendEmailMailgun($email) {
         $response = @file_get_contents($url, false, $options);
         $headers = $http_response_header ?? [];
         
-        $status_code = 200;
+        $status_code = 0;
         foreach ($headers as $header) {
             if (strpos($header, 'HTTP') === 0) {
                 preg_match('/HTTP\/\d\.\d (\d+)/', $header, $matches);
@@ -272,7 +272,7 @@ function viabixSendEmailMailgun($email) {
             }
         }
         
-        if ($status_code === 200) {
+        if ($response !== false && $status_code === 200) {
             $result = json_decode($response, true);
             return [
                 'success' => true,

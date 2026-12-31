@@ -72,6 +72,7 @@ try {
     // A assinatura vigente só muda quando o pagamento desta fatura é confirmado.
     $invoice = viabixCreateInvoiceForSubscription($tenantId, $currentSubscription['id'], $amount, $cycle, $provider);
 
+    $invoice['metodo_preferido'] = viabixMetodoCobranca($tenantId);
     $gatewayData = null;
     if ($provider === 'asaas') {
         $gatewayData = viabixCreateAsaasPayment($tenantId, $currentSubscription, $plan, $amount, $cycle, $invoice['id']);
@@ -121,6 +122,7 @@ try {
             'cycle' => $cycle,
             'provider' => $provider,
             'invoice_id' => $invoice['id'],
+            'metodo_preferido' => $invoice['metodo_preferido'],
             'gateway_invoice_id' => $invoice['gateway_invoice_id'] ?? null,
         ], JSON_UNESCAPED_UNICODE),
     ]);

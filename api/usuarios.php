@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/lib/perfil.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
@@ -92,6 +93,9 @@ try {
         if (!$quota['allowed']) teamError('O plano atingiu o limite de usuários ativos.', 403, ['quota' => $quota]);
     }
 
+    if ($action==='delete' || ($action==='toggle_status' && !$activate)) {
+        mfaQuery("DELETE FROM perfil_verificacoes WHERE tenant_id=? AND ((tipo='usuario' AND alvo=?) OR autor=?)",[$tenant,$id,$id]);
+    }
     $extra = [];
     if ($action === 'delete') {
         $stmt = $pdo->prepare('DELETE FROM usuarios WHERE id = ? AND tenant_id = ?');
@@ -132,18 +136,20 @@ try {
             $extra['usuario'] = ['id'=>$id, 'username'=>$login, 'nome'=>$name, 'nivel'=>$role];
             $message = 'Usuário criado. O acesso já está disponível pelo e-mail.';
         } else {
-            $sql = 'UPDATE usuarios SET login = ?, email = ?, nome = ?, nivel = ?';
-            $args = [$login, $email, $name, $role];
+            $sql = 'UPDATE usuarios SET login = ?, nome = ?, nivel = ?';
+            $args = [$login, $name, $role];
             if ($password !== '') {
                 $sql .= ', senha = ?';
                 $args[] = hashPassword($password);
             }
-            if ($email !== $current['email'] && viabixHasColumn('usuarios', 'email_verificado_em')) {
-                $sql .= ', email_verificado_em = NULL';
+            $pending = strcasecmp($email,(string)$current['email'])!==0;
+            if ($pending) {
+                if (!$current['ativo']) teamError('Reative o usuário antes de trocar o e-mail.');
+                perfilSolicitar($tenant,$user['id'],'usuario',$id,$current['email'],$email);
             }
             $stmt = $pdo->prepare($sql . ' WHERE id = ? AND tenant_id = ?');
             $stmt->execute([...$args, $id, $tenant]);
-            $message = 'Usuário atualizado.';
+            $message = $pending ? 'Confirme o link enviado ao novo endereço em até 30 minutos. Até lá o e-mail anterior continua válido.' : 'Usuário atualizado.';
         }
     }
     viabixLogActivity($user['id'], 'equipe_' . $action, $message, 'usuario', $id);
@@ -151,6 +157,7 @@ try {
     teamReply(['success'=>true, 'message'=>$message, 'id'=>$id] + $extra);
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) $pdo->rollBack();
+    if ($e instanceof PerfilErro) teamError($e->getMessage(),$e->getCode());
     if ($e instanceof PDOException && ($e->errorInfo[1] ?? null) === 1062) teamError('E-mail ou login indisponível.', 409);
     logError('Falha ao gerenciar equipe', ['code' => $e->getCode()]);
     teamError('Não foi possível concluir a operação.', 500);
