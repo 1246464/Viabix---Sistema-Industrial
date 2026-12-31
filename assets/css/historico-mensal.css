@@ -1,0 +1,15 @@
+.monthly-panel { min-width:0; max-width:100%; margin:18px 0; background:#fff; border:1px solid #d2e2d9; padding:clamp(14px,2vw,24px); border-radius:14px; color:#1d372a }
+.monthly-panel h2, .monthly-panel h3 { font-size:1.12rem; font-weight:700; margin:0 0 12px; color:#164831 }
+.monthly-panel h3 { margin-top:22px }
+.monthly-panel p { font-size:.92rem; margin:10px 0; line-height:1.5; color:#486254 }
+.monthly-panel label { display:block; font-weight:600; margin:12px 0 }
+.monthly-panel select { max-width:100%; background:white; border:1px solid #9cb9ad; border-radius:7px; padding:8px; color:#15392b; font:inherit }
+.monthly-scroll { overflow-x:auto; margin:12px 0 16px }
+.monthly-scroll table { width:100%; font-size:.89rem; font-variant-numeric:tabular-nums; border-collapse:collapse }
+.monthly-scroll td, .monthly-scroll th { text-align:right; white-space:nowrap; padding:.72rem; border-bottom:1px solid #e3ece8; }
+.monthly-scroll th:first-child { text-align:left; position:sticky; left:0; background:white; }
+.monthly-scroll thead th, .monthly-scroll thead th:first-child { background:#e9f3ef; color:#164831 }
+.monthly-scroll tbody tr:hover > * { background:#f2f8f5 }
+.monthly-scroll td:nth-child(n+6) { background:#f6f9f7 }
+.monthly-panel .monthly-notice { background:#fff4db; padding:.6rem; color:#754812; text-align:left }
+@media (max-width:540px) { .monthly-panel select { display:block; width:100%; margin-top:4px } .monthly-scroll th:first-child { white-space:normal; min-width:90px } }

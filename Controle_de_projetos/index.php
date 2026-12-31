@@ -1,5 +1,6 @@
 <?php
 require_once 'auth.php';
+requireFeature('modulo_projetos');
 $usuario = getUsuario();
 $csrfToken = viabixGetCsrfToken();
 ?>
@@ -79,7 +80,7 @@ window.viabixProjectUser = {
 </div>
 <div style="font-size: 0.75rem; opacity: 0.85; text-transform: uppercase;">
 <?php 
-$nivel_texto = ['admin' => 'Administrador', 'lider' => 'Líder', 'visualizador' => 'Visualizador'];
+$nivel_texto = ['admin' => 'Administrador', 'usuario' => 'Editor', 'visitante' => 'Leitor', 'lider' => 'Líder', 'visualizador' => 'Leitor'];
 echo $nivel_texto[$usuario['nivel']] ?? $usuario['nivel']; 
 ?>
 </div>
@@ -97,7 +98,6 @@ echo $nivel_texto[$usuario['nivel']] ?? $usuario['nivel'];
 </button>
 <?php if (isAdmin()): ?>
 <button class="btn btn-info" id="manageLeadersBtn"><i class="fas fa-users"></i> Gerenciar Líderes</button>
-<a href="usuarios_manager.php" class="btn btn-warning" style="text-decoration: none;"><i class="fas fa-users-cog"></i> Gerenciar Usuários</a>
 <?php endif; ?>
 <?php if (!isVisualizador()): ?>
 <button class="btn btn-success" id="saveDataBtn"><i class="fas fa-save"></i> Salvar no MySQL</button>
@@ -319,13 +319,14 @@ echo $nivel_texto[$usuario['nivel']] ?? $usuario['nivel'];
     <input id="anviNumber" list="projectAnviSuggestions" placeholder="Digite para buscar ANVIs disponíveis"/>
     <input id="anviId" type="hidden"/>
     <datalist id="projectAnviSuggestions"></datalist>
-    <small style="display:block; margin-top:4px; color:#666; font-size:0.8rem">Escolha uma ANVI existente ou digite um número novo para uso apenas neste projeto.</small>
+    <small style="display:block; margin-top:4px; color:#666; font-size:0.8rem">Escolha o número e a revisão na lista. Um número digitado sem seleção serve apenas como referência local.</small>
 </div>
 <div class="project-linked-anvi" id="projectLinkedAnviPanel">
     <div>
         <strong id="projectLinkedAnviTitle">ANVI vinculada</strong>
         <span id="projectLinkedAnviMeta">Selecione um projeto para consultar o vínculo.</span>
     </div>
+    <a id="compareAnvi" class="btn btn-primary btn-sm" target="_blank" rel="noopener">Comparar previsto e realizado</a>
     <button class="btn btn-success btn-sm" id="projectLinkedAnviOpenBtn" type="button">
         <i class="fas fa-external-link-alt"></i> Abrir ANVI
     </button>
@@ -358,6 +359,21 @@ echo $nivel_texto[$usuario['nivel']] ?? $usuario['nivel'];
 </div>
 <div class="form-group"><label>Fase</label><select id="fase"><option value="">--</option><option>Protótipo</option><option>Série</option></select></div>
 <div class="form-group" style="grid-column:1/-1"><label>Observações</label><textarea id="observacoes" rows="3"></textarea></div>
+</div>
+<h3 style="margin-top:20px">Histórico mensal do projeto</h3>
+<p>Escolha uma medição para corrigir ou informe outro mês. Salvar o projeto atualiza apenas a competência selecionada. Deixe em branco o que ainda não mediu.</p>
+<div class="form-group" style="max-width:24rem;margin:12px 0">
+    <label for="savedMonths">Medições do projeto</label>
+    <select id="savedMonths"></select>
+    <small id="measurementHint" role="status"></small>
+</div>
+<div class="form-grid" id="projectActuals">
+<div class="form-group"><label for="real_competencia">Mês de referência</label><input id="real_competencia" data-real="competencia" type="month"/></div>
+<div class="form-group"><label for="real_volume_real">Produção mensal (peças boas)</label><input id="real_volume_real" data-real="volume_real" type="number" min="0" step="1"/></div>
+<div class="form-group"><label for="real_custo_real">Custo total do mês (R$)</label><input id="real_custo_real" data-real="custo_real" type="number" min="0" step="0.01"/></div>
+<div class="form-group"><label for="real_receita_real">Receita mensal (R$)</label><input id="real_receita_real" data-real="receita_real" type="number" min="0" step="0.01"/></div>
+<div class="form-group"><label for="real_lucro_liquido_real">Lucro líquido mensal (R$)</label><input id="real_lucro_liquido_real" data-real="lucro_liquido_real" type="number" step="0.01"/></div>
+<div class="form-group"><label for="real_investimento_real">Investimento acumulado (R$)</label><input id="real_investimento_real" data-real="investimento_real" type="number" min="0" step="0.01"/></div>
 </div>
 <h3 style="margin-top:20px;padding-bottom:8px;border-bottom:2px solid #2e7d32">Datas e Duração das Tarefas</h3>
 <p style="font-size:0.9rem;color:#666;margin-bottom:16px">Defina as datas planejadas, duração em dias e execução para cada tarefa do projeto.</p>
@@ -1529,16 +1545,16 @@ echo $nivel_texto[$usuario['nivel']] ?? $usuario['nivel'];
 <!-- Container oculto para captura do APQP -->
 <div id="apqpCaptureContainer" style="position: absolute; left: -9999px; top: -9999px; width: 2000px; background: white; padding: 30px; border: 1px solid #ddd; border-radius: 8px;"></div>
 
-<script src="../assets/js/projects-state.js"></script>
-<script src="../assets/js/projects-api.js"></script>
-<script src="../assets/js/projects-core.js"></script>
-<script src="../assets/js/projects-forms.js"></script>
+<script src="../assets/js/projects-state.js?v=20261230"></script>
+<script src="../assets/js/projects-api.js?v=20261222-2"></script>
+<script src="../assets/js/projects-core.js?v=20261230"></script>
+<script src="../assets/js/projects-forms.js?v=20261230"></script>
 <script src="../assets/js/projects-gantt.js"></script>
-<script src="../assets/js/projects-charts.js"></script>
+<script src="../assets/js/projects-charts.js?v=20261230"></script>
 <script src="../assets/js/projects-apqp.js"></script>
-<script src="../assets/js/projects-capability.js"></script>
+<script src="../assets/js/projects-capability.js?v=20261222"></script>
 <script src="../assets/js/projects-reports.js"></script>
-<script src="../assets/js/projects-control.js"></script>
+<script src="../assets/js/projects-control.js?v=20261230"></script>
 
 <script src="../assets/js/cookie-notice.js" defer></script>
 </body>

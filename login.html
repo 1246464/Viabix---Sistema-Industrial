@@ -275,14 +275,14 @@
                 <input type="hidden" id="csrfToken" name="_csrf_token" value="">
                 
                 <div class="form-group">
-                    <label for="login">Usuário</label>
+                    <label for="login">E-mail ou usuário</label>
                     <div class="input-wrapper">
                         <i class="fas fa-user"></i>
                         <input 
                             type="text" 
                             id="login" 
                             class="form-control" 
-                            placeholder="Digite seu usuário"
+                            placeholder="Digite seu e-mail ou usuário"
                             required
                             autocomplete="username"
                             autofocus
@@ -305,6 +305,10 @@
                     </div>
                 </div>
                 
+                <div class="form-group" id="fator" hidden>
+                    <label for="codigo">Código do autenticador ou de recuperação</label>
+                    <input id="codigo" class="form-control" autocomplete="one-time-code" maxlength="20">
+                </div>
                 <button type="submit" id="btnLogin" class="btn-login">
                     <div class="spinner"></div>
                     <span class="btn-text">
@@ -364,6 +368,7 @@
                 }
                 
                 const data = JSON.parse(text);
+                if (data.logado) window.location.href = obterDestinoSeguro();
                 if (data.csrf_token) {
                     document.getElementById('csrfToken').value = data.csrf_token;
                 }
@@ -410,7 +415,7 @@
             event.preventDefault();
             
             const login = document.getElementById('login').value.trim();
-            const senha = document.getElementById('senha').value.trim();
+            const senha = document.getElementById('senha').value;
             const csrfToken = document.getElementById('csrfToken').value;
             const btnLogin = document.getElementById('btnLogin');
             const alert = document.getElementById('alert');
@@ -435,7 +440,7 @@
                         'Content-Type': 'application/json'
                     },
                     credentials: 'include',
-                    body: JSON.stringify({ login, senha, _csrf_token: csrfToken })
+                    body: JSON.stringify({ login, senha, codigo: document.getElementById('codigo').value, _csrf_token: csrfToken })
                 });
                 
                 // Validar status da resposta
@@ -471,6 +476,11 @@
                         window.location.href = obterDestinoSeguro();
                     }, 1000);
                 } else {
+                    if (data.requires_2fa) {
+                        document.getElementById('fator').hidden = false;
+                        document.getElementById('codigo').value = '';
+                        document.getElementById('codigo').focus();
+                    }
                     mostrarAlerta(data.message || 'Erro ao fazer login', 'error');
                     btnLogin.disabled = false;
                     btnLogin.classList.remove('loading');
@@ -483,32 +493,6 @@
             }
         }
         
-        // Verificar se já está logado
-        async function verificarSessao() {
-            try {
-                const response = await fetch('api/check_session.php', {
-                    credentials: 'include'
-                });
-                
-                if (response.ok) {
-                    const contentType = response.headers.get('content-type');
-                    if (contentType && contentType.includes('application/json')) {
-                        const data = await response.json();
-                        if (data.logado) {
-                            // Já está logado, redirecionar
-                            window.location.href = obterDestinoSeguro();
-                        }
-                    }
-                }
-            } catch (e) {
-                // Não faz nada, usuário não está logado
-                console.warn('Erro ao verificar sessão:', e.message);
-            }
-        }
-        
-        // Verificar ao carregar a página
-        verificarSessao();
-
         const publicSiteLink = document.getElementById('publicSiteLink');
         if (publicSiteLink) {
             publicSiteLink.addEventListener('click', function(e) {

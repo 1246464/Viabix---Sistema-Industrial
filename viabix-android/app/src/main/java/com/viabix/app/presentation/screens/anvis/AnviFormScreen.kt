@@ -28,6 +28,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.google.gson.JsonObject
+import com.viabix.app.presentation.valorMonetario
 import com.viabix.app.data.api.RetrofitClient
 import com.viabix.app.data.api.friendlyConnectionError
 import com.viabix.app.data.api.friendlyError
@@ -146,13 +147,13 @@ class AnviFormViewModel @Inject constructor(
     fun updateVolume(value: String) = change { copy(volumeMensal = value.filter(Char::isDigit)) }
     fun updateData(value: String) = change { copy(dataAnvi = value) }
     fun updateStatus(value: String) = change { copy(status = value) }
-    fun updateMarkup(value: String) = change { copy(margemLucroMarkup = value.decimalInput()) }
-    fun updateCustoUnitario(value: String) = change { copy(custoUnitario = value.decimalInput()) }
-    fun updateCustoTotal(value: String) = change { copy(custoTotalMensal = value.decimalInput()) }
-    fun updatePreco(value: String) = change { copy(precoSugerido = value.decimalInput()) }
-    fun updateReceita(value: String) = change { copy(receitaMensal = value.decimalInput()) }
-    fun updateLucro(value: String) = change { copy(lucroLiquidoMensal = value.decimalInput()) }
-    fun updateInvestimento(value: String) = change { copy(investimentoTotal = value.decimalInput()) }
+    fun updateMarkup(value: String) = change { copy(margemLucroMarkup = value) }
+    fun updateCustoUnitario(value: String) = change { copy(custoUnitario = value) }
+    fun updateCustoTotal(value: String) = change { copy(custoTotalMensal = value) }
+    fun updatePreco(value: String) = change { copy(precoSugerido = value) }
+    fun updateReceita(value: String) = change { copy(receitaMensal = value) }
+    fun updateLucro(value: String) = change { copy(lucroLiquidoMensal = value) }
+    fun updateInvestimento(value: String) = change { copy(investimentoTotal = value) }
     fun updatePpap(value: Boolean) = change { copy(ppap = value) }
     fun updateTecnica(value: Boolean) = change { copy(viabilidadeTecnica = value) }
     fun updateEconomica(value: Boolean) = change { copy(viabilidadeEconomica = value) }
@@ -169,6 +170,14 @@ class AnviFormViewModel @Inject constructor(
 
     fun save() {
         val current = _state.value
+        if (current.editing && source == null) {
+            _state.update { it.copy(error = "Recarregue a ficha antes de editar.") }
+            return
+        }
+        if (!current.valoresValidos()) {
+            _state.update { it.copy(error = "Confira os valores, por exemplo 1.234,56. Só o lucro pode ser negativo.") }
+            return
+        }
         if (current.numero.isBlank() || current.revisao.isBlank()) {
             _state.update { it.copy(error = "Número da ANVI e revisão são obrigatórios.") }
             return
@@ -237,6 +246,7 @@ fun AnviFormScreen(
                 )
                 FormField("Número da ANVI *", state.numero, viewModel::updateNumero, !state.editing)
                 FormField("Revisão *", state.revisao, viewModel::updateRevisao)
+                if (state.editing) Text("Alterar a revisão cria uma nova ficha sem vínculo. A anterior será preservada.")
                 FormField("Cliente", state.cliente, viewModel::updateCliente)
                 FormField("Projeto", state.projeto, viewModel::updateProjeto)
                 FormField("Produto", state.produto, viewModel::updateProduto)
@@ -256,7 +266,7 @@ fun AnviFormScreen(
                 DecimalField("Custo total mensal (R$)", state.custoTotalMensal, viewModel::updateCustoTotal, "Custo previsto para todo o volume mensal.")
                 DecimalField("Preço sugerido (R$)", state.precoSugerido, viewModel::updatePreco, "Preço unitário proposto ao cliente.")
                 DecimalField("Receita mensal (R$)", state.receitaMensal, viewModel::updateReceita, "Receita estimada para o volume informado.")
-                DecimalField("Lucro líquido mensal (R$)", state.lucroLiquidoMensal, viewModel::updateLucro, "Resultado mensal depois dos custos considerados.")
+                DecimalField("Lucro líquido mensal (R$)", state.lucroLiquidoMensal, viewModel::updateLucro, "Para prejuízo, use o sinal de menos.", signed = true)
                 DecimalField("Investimento total (R$)", state.investimentoTotal, viewModel::updateInvestimento, "Investimentos necessários para iniciar o projeto.")
                 Text("Validações", style = MaterialTheme.typography.titleMedium)
                 CheckRow("PPAP aplicável/concluído", state.ppap, viewModel::updatePpap)
@@ -282,7 +292,8 @@ private fun DecimalField(
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
-    help: String
+    help: String,
+    signed: Boolean = false
 ) {
     OutlinedTextField(
         value = value,
@@ -290,7 +301,7 @@ private fun DecimalField(
         modifier = Modifier.fillMaxWidth(),
         label = { Text(label) },
         supportingText = { Text(help) },
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        keyboardOptions = KeyboardOptions(keyboardType = if (signed) KeyboardType.Text else KeyboardType.Decimal),
         singleLine = true
     )
 }
@@ -377,7 +388,15 @@ private fun JsonObject.nestedBoolean(vararg path: String): Boolean {
 
 internal fun buildAnviPayload(source: JsonObject?, state: AnviFormUiState): JsonObject {
     val payload = source?.deepCopy() ?: JsonObject()
-    payload.addProperty("id", state.id.ifBlank { buildAnviId(state.numero, state.revisao) })
+    require(state.valoresValidos())
+    val anterior = source?.text("revisao").orEmpty()
+    val nova = state.id.isBlank() || (anterior.isNotEmpty() && anterior != state.revisao.trim())
+    listOf("dados", "dados_financeiros", "force", "projeto_id", "tenant_id", "hash_conteudo",
+        "bloqueado_por", "bloqueado_em", "data_criacao", "data_atualizacao", "criado_por",
+        "atualizado_por", "data_anvi", "volume_mensal").forEach { payload.remove(it) }
+    if (nova) payload.remove("versao")
+    payload.addProperty("id", if (nova) buildAnviId() else state.id)
+    payload.addProperty("operacao", if (nova) "criar" else "editar")
     payload.addProperty("numero", state.numero.trim())
     payload.addProperty("revisao", state.revisao.trim())
     payload.addProperty("cliente", state.cliente.trim())
@@ -393,16 +412,38 @@ internal fun buildAnviPayload(source: JsonObject?, state: AnviFormUiState): Json
     financeiro.addProperty("schema_version", 1)
     financeiro.addProperty("moeda", "BRL")
     financeiro.addProperty("volume_mensal", state.volumeMensal.toDoubleOrNull() ?: 0.0)
-    financeiro.objectAt("custos").apply {
-        addProperty("custo_unitario", state.custoUnitario.decimalValue())
-        addProperty("custo_total_mensal", state.custoTotalMensal.decimalValue())
+    // O detalhamento da web continua disponível, sem substituir o resumo editado.
+    val valores = mapOf("custos" to mapOf("custo_unitario" to state.custoUnitario,
+        "custo_total_mensal" to state.custoTotalMensal),
+        "receitas" to mapOf("preco_sugerido" to state.precoSugerido,
+            "receita_mensal" to state.receitaMensal, "lucro_liquido_mensal" to state.lucroLiquidoMensal),
+        "investimentos" to mapOf("investimento_total" to state.investimentoTotal))
+    var alterado = !payload.has("tabelas") || source?.text("volumeMensal", "volume_mensal")?.toIntOrNull() != state.volumeMensal.toIntOrNull()
+    valores.forEach { (grupo, campos) ->
+        val dados = financeiro.objectAt(grupo)
+        campos.forEach { (chave, texto) ->
+            val valor = texto.valorMonetario()
+            if (dados.text(chave).valorMonetario() != valor) alterado = true
+            if (valor == null) dados.remove(chave) else dados.addProperty(chave, valor)
+        }
     }
-    financeiro.objectAt("receitas").apply {
-        addProperty("preco_sugerido", state.precoSugerido.decimalValue())
-        addProperty("receita_mensal", state.receitaMensal.decimalValue())
-        addProperty("lucro_liquido_mensal", state.lucroLiquidoMensal.decimalValue())
+    if (alterado) {
+        financeiro.addProperty("resumo_manual", true)
+        financeiro.remove("indicadores")
+        financeiro.remove("alertas")
+        financeiro.remove("roi_esperado_pct")
+        financeiro.remove("payback_meses")
     }
-    financeiro.objectAt("investimentos").addProperty("investimento_total", state.investimentoTotal.decimalValue())
+    payload.objectAt("informacoesBasicas").apply {
+        addProperty("anviNumber", state.numero.trim())
+        addProperty("revisaoANVI", state.revisao.trim())
+        addProperty("monthlyVolume", state.volumeMensal)
+        addProperty("client", state.cliente.trim())
+        addProperty("project", state.projeto.trim())
+        addProperty("productDescription", state.produto.trim())
+        addProperty("dataANVI", state.dataAnvi)
+        addProperty("statusAprovacao", state.status)
+    }
 
     payload.objectAt("checkboxes").apply {
         addProperty("ppap", state.ppap)
@@ -414,10 +455,13 @@ internal fun buildAnviPayload(source: JsonObject?, state: AnviFormUiState): Json
     return payload
 }
 
-internal fun buildAnviId(numero: String, revisao: String): String =
-    "${numero.trim()}_${revisao.trim()}"
-        .replace(Regex("[^A-Za-z0-9_-]"), "-")
-        .take(50)
+internal fun buildAnviId(): String = java.util.UUID.randomUUID().toString()
+
+internal fun AnviFormUiState.valoresValidos(): Boolean {
+    val positivos = listOf(margemLucroMarkup, custoUnitario, custoTotalMensal, precoSugerido, receitaMensal, investimentoTotal)
+    return positivos.all { it.isBlank() || (it.valorMonetario() ?: -1.0) >= 0 } &&
+        (lucroLiquidoMensal.isBlank() || lucroLiquidoMensal.valorMonetario() != null)
+}
 
 private fun JsonObject.objectAt(key: String): JsonObject {
     val existing = get(key)
@@ -425,5 +469,4 @@ private fun JsonObject.objectAt(key: String): JsonObject {
     return JsonObject().also { add(key, it) }
 }
 
-private fun String.decimalInput(): String = filter { it.isDigit() || it == ',' || it == '.' }
-private fun String.decimalValue(): Double = replace(',', '.').toDoubleOrNull() ?: 0.0
+private fun String.decimalValue(): Double = valorMonetario() ?: 0.0

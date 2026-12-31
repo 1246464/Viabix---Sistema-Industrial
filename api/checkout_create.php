@@ -4,6 +4,10 @@ require_once 'config.php';
 header('Content-Type: application/json; charset=utf-8');
 
 $user = viabixRequireAuthenticatedSession();
+if ($user['nivel'] !== 'admin') {
+    http_response_code(403);
+    exit(json_encode(['success' => false, 'message' => 'Apenas o administrador pode contratar um plano.']));
+}
 viabixEnsureBillingSchema();
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -65,20 +69,7 @@ try {
 
     $pdo->beginTransaction();
 
-    $stmt = $pdo->prepare(
-        'UPDATE subscriptions
-         SET plan_id = ?, ciclo = ?, quantidade_usuarios_contratados = ?, valor_contratado = ?, gateway = ?, updated_at = NOW()
-         WHERE id = ?'
-    );
-    $stmt->execute([
-        $plan['id'],
-        $cycle,
-        $plan['limite_usuarios'] !== null ? (int) $plan['limite_usuarios'] : 999,
-        $amount,
-        $provider,
-        $currentSubscription['id'],
-    ]);
-
+    // A assinatura vigente só muda quando o pagamento desta fatura é confirmado.
     $invoice = viabixCreateInvoiceForSubscription($tenantId, $currentSubscription['id'], $amount, $cycle, $provider);
 
     $gatewayData = null;
@@ -124,6 +115,7 @@ try {
         'checkout_created',
         'sistema',
         json_encode([
+            'plan_id' => $plan['id'],
             'plan_code' => $plan['codigo'],
             'plan_name' => $plan['nome'],
             'cycle' => $cycle,

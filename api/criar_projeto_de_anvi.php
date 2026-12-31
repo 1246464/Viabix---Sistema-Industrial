@@ -27,6 +27,11 @@ if (!viabixHasTable('anvis') || !viabixHasTable('projetos')) {
     exit;
 }
 
+require_once __DIR__ . '/lib/projeto_integracao.php';
+viabixRequireTenantScopedTable('anvis', $tenantId);
+viabixRequireTenantScopedTable('projetos', $tenantId);
+viabixRequirePermission('projetos', 'create', viabixPermissionContext($user));
+
 function projetoDefaultTasks() {
     return [
         'kom' => ['planned' => null, 'start' => null, 'executed' => null, 'duration' => 1, 'number' => null, 'quantidadeEntrada' => null, 'quantidadeSaida' => null, 'resources' => null, 'history' => []],
@@ -37,42 +42,6 @@ function projetoDefaultTasks() {
         'psw' => ['planned' => null, 'start' => null, 'executed' => null, 'duration' => 1, 'number' => null, 'quantidadeEntrada' => null, 'quantidadeSaida' => null, 'resources' => null, 'history' => []],
         'handover' => ['planned' => null, 'start' => null, 'executed' => null, 'duration' => 1, 'number' => null, 'quantidadeEntrada' => null, 'quantidadeSaida' => null, 'resources' => null, 'history' => []],
     ];
-}
-
-function projetoFindExistingLink($anviId, $tenantId) {
-    global $pdo;
-
-    if (viabixHasColumn('anvis', 'projeto_id')) {
-        $sql = 'SELECT projeto_id FROM anvis WHERE id = ?';
-        $params = [$anviId];
-
-        if (viabixHasColumn('anvis', 'tenant_id') && $tenantId) {
-            $sql .= ' AND tenant_id = ?';
-            $params[] = $tenantId;
-        }
-
-        $stmt = $pdo->prepare($sql . ' LIMIT 1');
-        $stmt->execute($params);
-        $row = $stmt->fetch();
-
-        if (!empty($row['projeto_id'])) {
-            return (int) $row['projeto_id'];
-        }
-    }
-
-    $sql = "SELECT id FROM projetos WHERE JSON_UNQUOTE(JSON_EXTRACT(dados, '$.anviId')) = ?";
-    $params = [$anviId];
-
-    if (viabixHasColumn('projetos', 'tenant_id') && $tenantId) {
-        $sql .= ' AND tenant_id = ?';
-        $params[] = $tenantId;
-    }
-
-    $stmt = $pdo->prepare($sql . ' ORDER BY id DESC LIMIT 1');
-    $stmt->execute($params);
-    $row = $stmt->fetch();
-
-    return $row ? (int) $row['id'] : null;
 }
 
 $dados = json_decode(file_get_contents('php://input'), true);
@@ -122,7 +91,7 @@ try {
         exit;
     }
 
-    $projetoExistenteId = projetoFindExistingLink($anviId, $tenantId);
+    $projetoExistenteId = projetoDaRevisao($pdo, $tenantId, $anvi)['id'] ?? null;
     if ($projetoExistenteId) {
         http_response_code(409);
         echo json_encode([
@@ -181,7 +150,9 @@ try {
         $descricao = 'Projeto criado a partir da ANVI ' . $anvi['numero'] . ' Rev. ' . $anvi['revisao'];
     }
 
+    $anviDados = array_replace($anviDados, $anviDados['informacoesBasicas'] ?? []);
     $projectPayload = [
+        'projectVersion' => 1,
         'cliente' => (string) ($anvi['cliente'] ?? ''),
         'projectName' => $nomeProjeto,
         'segmento' => (string) ($anviDados['segment'] ?? $anviDados['segmento'] ?? ''),
@@ -211,55 +182,11 @@ try {
         ],
     ];
 
-    $jsonPayload = json_encode($projectPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-
-    $insertColumns = ['dados'];
-    $placeholders = ['?'];
-    $insertValues = [$jsonPayload];
-
-    if (viabixHasColumn('projetos', 'tenant_id')) {
-        $insertColumns[] = 'tenant_id';
-        $placeholders[] = '?';
-        $insertValues[] = $tenantId;
-    }
-    if (viabixHasColumn('projetos', 'criado_por')) {
-        $insertColumns[] = 'criado_por';
-        $placeholders[] = '?';
-        $insertValues[] = $user['id'];
-    }
-    if (viabixHasColumn('projetos', 'atualizado_por')) {
-        $insertColumns[] = 'atualizado_por';
-        $placeholders[] = '?';
-        $insertValues[] = $user['id'];
-    }
-
     $pdo->beginTransaction();
-
-    $stmt = $pdo->prepare(
-        'INSERT INTO projetos (' . implode(', ', $insertColumns) . ') VALUES (' . implode(', ', $placeholders) . ')'
-    );
-    $stmt->execute($insertValues);
-    $projetoId = (int) $pdo->lastInsertId();
-
-    if (viabixHasColumn('anvis', 'projeto_id')) {
-        $updateSql = 'UPDATE anvis SET projeto_id = ?';
-        $updateParams = [$projetoId];
-
-        if (viabixHasColumn('anvis', 'atualizado_por')) {
-            $updateSql .= ', atualizado_por = ?';
-            $updateParams[] = $user['id'];
-        }
-
-        $updateSql .= ', data_atualizacao = NOW() WHERE id = ?';
-        $updateParams[] = $anviId;
-
-        if (viabixHasColumn('anvis', 'tenant_id') && $tenantId) {
-            $updateSql .= ' AND tenant_id = ?';
-            $updateParams[] = $tenantId;
-        }
-
-        $stmt = $pdo->prepare($updateSql);
-        $stmt->execute($updateParams);
+    $projetoId = projetoGravar($pdo, $tenantId, 0, $projectPayload, $user['id']);
+    if (viabixHasColumn('mudancas', 'tenant_id')) {
+        $pdo->prepare("INSERT INTO mudancas (tenant_id, tipo, item_id) VALUES (?, 'projeto_criado', ?)")
+            ->execute([$tenantId, $projetoId]);
     }
 
     viabixLogActivity(
@@ -287,12 +214,16 @@ try {
             'lider' => $liderNome,
         ],
     ]);
+} catch (ProjetoInvalido $e) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
+    http_response_code($e->getCode());
+    echo json_encode(['sucesso' => false, 'success' => false, 'message' => $e->getMessage(), 'erro' => $e->getMessage()]);
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) {
         $pdo->rollBack();
     }
 
     http_response_code(500);
-    echo json_encode(['sucesso' => false, 'erro' => $e->getMessage()]);
+    echo json_encode(['sucesso' => false, 'erro' => 'Não foi possível criar o projeto. Confira o código e os dados informados.']);
 }
 ?>

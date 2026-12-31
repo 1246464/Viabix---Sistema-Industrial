@@ -77,20 +77,11 @@ function viabixValidateCsrfTokenWithInput($input = []) {
         throw new RuntimeException('CSRF: Sessão não ativa');
     }
 
-    // Check if this is a mobile app request - if so, skip CSRF validation
-    if (!empty($_SERVER['HTTP_X_MOBILE_APP'])) {
-        error_log('[CSRF] Mobile app detected (' . $_SERVER['HTTP_X_MOBILE_APP'] . '), skipping CSRF validation');
-        viabix_sentry_breadcrumb('CSRF validation skipped for mobile app', 'security.csrf', 'info', [
-            'mobile_app' => $_SERVER['HTTP_X_MOBILE_APP']
-        ]);
-        return; // Skip CSRF validation for mobile apps
-    }
-
     // Pegar token do request
     $submittedToken = null;
 
     // 1. Verificar formulário POST
-    if ($_SERVER['REQUEST_METHOD'] === 'POST' || $_SERVER['REQUEST_METHOD'] === 'PUT' || $_SERVER['REQUEST_METHOD'] === 'DELETE') {
+    if (in_array($_SERVER['REQUEST_METHOD'], ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
         // POST form-data
         $submittedToken = $_POST['_csrf_token'] ?? null;
 
@@ -140,19 +131,11 @@ function viabixValidateCsrfToken() {
         throw new RuntimeException('CSRF: Sessão não ativa');
     }
 
-    // Check if this is a mobile app request - if so, skip CSRF validation
-    if (!empty($_SERVER['HTTP_X_MOBILE_APP'])) {
-        viabix_sentry_breadcrumb('CSRF validation skipped for mobile app', 'security.csrf', 'info', [
-            'mobile_app' => $_SERVER['HTTP_X_MOBILE_APP']
-        ]);
-        return; // Skip CSRF validation for mobile apps
-    }
-
     // Pegar token do request
     $submittedToken = null;
 
     // 1. Verificar formulário POST
-    if ($_SERVER['REQUEST_METHOD'] === 'POST' || $_SERVER['REQUEST_METHOD'] === 'PUT' || $_SERVER['REQUEST_METHOD'] === 'DELETE') {
+    if (in_array($_SERVER['REQUEST_METHOD'], ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
         // POST form-data
         $submittedToken = $_POST['_csrf_token'] ?? null;
 

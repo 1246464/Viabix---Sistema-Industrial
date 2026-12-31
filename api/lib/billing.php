@@ -146,10 +146,19 @@ function viabixGetInvoicesForTenant($tenantId, $limit = 20) {
     global $pdo;
 
     $stmt = $pdo->prepare(
-        "SELECT i.*, s.status AS subscription_status, p.codigo AS plan_code, p.nome AS plan_name
+        "SELECT i.*, s.status AS subscription_status,
+                COALESCE(JSON_UNQUOTE(JSON_EXTRACT(e.payload, '$.plan_code')), p.codigo) AS plan_code,
+                COALESCE(JSON_UNQUOTE(JSON_EXTRACT(e.payload, '$.plan_name')), p.nome) AS plan_name
          FROM invoices i
          INNER JOIN subscriptions s ON s.id = i.subscription_id
          INNER JOIN plans p ON p.id = s.plan_id
+         LEFT JOIN subscription_events e ON e.id = (
+             SELECT ev.id FROM subscription_events ev
+             WHERE ev.subscription_id = i.subscription_id AND ev.tenant_id = i.tenant_id
+               AND ev.tipo_evento = 'checkout_created'
+               AND JSON_UNQUOTE(JSON_EXTRACT(ev.payload, '$.invoice_id')) = CAST(i.id AS CHAR)
+             ORDER BY ev.id DESC LIMIT 1
+         )
          WHERE i.tenant_id = ?
          ORDER BY i.created_at DESC, i.id DESC
          LIMIT ?"

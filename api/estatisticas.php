@@ -313,6 +313,8 @@ try {
     if ($anvisHasDadosFinanceiros) {
         $financeWhere = "{$anviScope} AND dados_financeiros IS NOT NULL";
         $financeParams = $tenantAwareAnvis ? $tenantParam : [];
+        $semRetorno = "(CAST(JSON_UNQUOTE(JSON_EXTRACT(dados_financeiros, '$.investimento_total')) AS DECIMAL(16,2)) > 0
+            AND CAST(JSON_UNQUOTE(JSON_EXTRACT(dados_financeiros, '$.lucro_liquido_mensal')) AS DECIMAL(16,2)) <= 0)";
 
         $stmt = $pdo->prepare(
             "SELECT
@@ -334,6 +336,7 @@ try {
             "SELECT id, numero, revisao,
                 {$anviClienteExpr} as cliente,
                 {$anviProjetoExpr} as projeto,
+                {$semRetorno} as sem_retorno,
                 CAST(JSON_UNQUOTE(JSON_EXTRACT(dados_financeiros, '$.margem_esperada_pct')) AS DECIMAL(12,2)) as margem,
                 CAST(JSON_UNQUOTE(JSON_EXTRACT(dados_financeiros, '$.roi_esperado_pct')) AS DECIMAL(12,2)) as roi,
                 CAST(JSON_UNQUOTE(JSON_EXTRACT(dados_financeiros, '$.payback_meses')) AS DECIMAL(12,2)) as payback,
@@ -344,13 +347,16 @@ try {
                {$clienteClause}
                {$responsavelClause}
                AND (
-                    CAST(JSON_UNQUOTE(JSON_EXTRACT(dados_financeiros, '$.margem_esperada_pct')) AS DECIMAL(12,2)) BETWEEN 0.01 AND 14.99
+                    {$semRetorno}
+                 OR CAST(JSON_UNQUOTE(JSON_EXTRACT(dados_financeiros, '$.margem_esperada_pct')) AS DECIMAL(12,2)) < 0
+                 OR CAST(JSON_UNQUOTE(JSON_EXTRACT(dados_financeiros, '$.margem_esperada_pct')) AS DECIMAL(12,2)) BETWEEN 0.01 AND 14.99
                  OR CAST(JSON_UNQUOTE(JSON_EXTRACT(dados_financeiros, '$.roi_esperado_pct')) AS DECIMAL(12,2)) BETWEEN 0.01 AND 19.99
                  OR CAST(JSON_UNQUOTE(JSON_EXTRACT(dados_financeiros, '$.payback_meses')) AS DECIMAL(12,2)) > 24
                  OR CAST(JSON_UNQUOTE(JSON_EXTRACT(dados_financeiros, '$.desvio_estimado_realizado_pct')) AS DECIMAL(12,2)) > 10
                )
              ORDER BY
                CASE
+                 WHEN {$semRetorno} OR CAST(JSON_UNQUOTE(JSON_EXTRACT(dados_financeiros, '$.margem_esperada_pct')) AS DECIMAL(12,2)) < 0 THEN 0
                  WHEN CAST(JSON_UNQUOTE(JSON_EXTRACT(dados_financeiros, '$.margem_esperada_pct')) AS DECIMAL(12,2)) BETWEEN 0.01 AND 9.99 THEN 0
                  WHEN CAST(JSON_UNQUOTE(JSON_EXTRACT(dados_financeiros, '$.desvio_estimado_realizado_pct')) AS DECIMAL(12,2)) > 25 THEN 1
                  WHEN CAST(JSON_UNQUOTE(JSON_EXTRACT(dados_financeiros, '$.payback_meses')) AS DECIMAL(12,2)) > 24 THEN 2
@@ -370,7 +376,10 @@ try {
             $problemas = [];
             $status = 'atencao';
 
-            if ($margem > 0 && $margem < 10) {
+            if (!empty($item['sem_retorno'])) {
+                $problemas[] = 'sem retorno do investimento';
+                $status = 'critico';
+            } elseif ($margem != 0 && $margem < 10) {
                 $problemas[] = 'margem ' . round($margem, 1) . '%';
                 $status = 'critico';
             } elseif ($margem > 0 && $margem < 15) {

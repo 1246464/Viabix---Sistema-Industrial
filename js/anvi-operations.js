@@ -26,7 +26,9 @@
             const revisaoANVI = document.getElementById('revisaoANVI').value;
             const anviData = deps.capturarTodosDados();
 
-            anviData.id = `${anviNumber}_${revisaoANVI}`;
+            const editando = state.id && state.numero === anviNumber && state.revisao === revisaoANVI;
+            anviData.id = editando ? state.id : crypto.randomUUID();
+            anviData.operacao = editando ? 'editar' : 'criar';
             anviData.numero = anviNumber;
             anviData.revisao = revisaoANVI;
             anviData.cliente = document.getElementById('client').value;
@@ -35,7 +37,7 @@
             anviData.volumeMensal = document.getElementById('monthlyVolume').value;
             anviData.dataANVI = document.getElementById('dataANVI').value;
             anviData.status = document.getElementById('statusAprovacao').value;
-            anviData.versao = state.versao;
+            if (editando) anviData.versao = state.versao;
 
             return { anviData, anviNumber, revisaoANVI };
         }
@@ -72,42 +74,27 @@
             }
 
             const { anviData } = buildAnviPayload();
+            if (deps.getMarkupInvalido?.()) {
+                alert('Ajuste a soma dos impostos e da margem para menos de 100% antes de salvar.');
+                return false;
+            }
 
             try {
                 const result = await api.saveAnvi(anviData);
 
                 if (result._httpStatus === 409) {
-                    if (result.duplicate) {
-                        const confirmacao = confirm(
-                            `${result.message}\n\n` +
-                            `Cliente: ${result.existing.cliente || 'N/A'}\n\n` +
-                            `Deseja SUBSTITUIR o registro existente?\n\n` +
-                            `Clique OK para SUBSTITUIR\n` +
-                            `Clique Cancelar para NAO salvar`
-                        );
-
-                        if (confirmacao) {
-                            anviData.force = true;
-                            return await salvarANVIForcado(anviData);
-                        } else {
-                            notify('Salvamento cancelado pelo usuario', 'info');
-                        }
-                        return false;
-                    }
-
-                    state.versao = result.versao_atual;
-                    const acao = await mostrarModalConflito(result);
-
-                    if (acao === 'sobrescrever') {
-                        anviData.versao = result.versao_atual;
-                        return await salvarANVIForcado(anviData);
-                    } else if (acao === 'recarregar') {
+                    if (result.current_version && confirm('A versão desta ficha mudou. Descartar alterações e recarregar?')) {
                         await abrirANVI(anviData.id);
-                        notify('Versao mais recente carregada. Revise suas alteracoes.', 'info');
+                    } else {
+                        notify(result.message || 'Confira o número e a revisão.', 'warning');
                     }
                     return false;
                 } else if (result.success) {
-                    state.versao = result.versao || state.versao + 1;
+                    if (state.id && state.id !== anviData.id) await desbloquearANVI(state.id);
+                    state.id = result.id || anviData.id;
+                    state.numero = anviNumber;
+                    state.revisao = revisaoANVI;
+                    state.versao = result.versao;
                     carregarANVIs();
                     notify(`ANVI ${anviNumber} Rev. ${revisaoANVI} salva com sucesso!`, 'success');
 
@@ -127,33 +114,16 @@
             }
         }
 
-        async function salvarANVIForcado(anviData) {
-            try {
-                const result = await api.saveAnvi(anviData);
-
-                if (result.success) {
-                    state.versao = result.versao || state.versao;
-                    carregarANVIs();
-                    notify(`ANVI ${anviData.numero} Rev. ${anviData.revisao} salva com sucesso!`, 'success');
-                    return true;
-                } else {
-                    const detalheErro = result.error_id ? `\nCódigo do erro: ${result.error_id}` : '';
-                    alert('Erro ao salvar: ' + (result.message || 'Desconhecido') + detalheErro);
-                    return false;
-                }
-            } catch (e) {
-                console.error('Erro ao salvar ANVI:', e);
-                alert('Erro de conexao com o servidor');
-                return false;
-            }
-        }
-
         async function carregarANVIs() {
             try {
-                const db = await api.listAnvis();
-
-                if (!db._ok) {
-                    throw new Error(`Erro ao carregar ANVIs (${db._httpStatus}): ${db.message || 'Resposta invalida'}`);
+                const db = [];
+                let page = 1;
+                while (true) {
+                    const result = await api.listAnvis(page);
+                    if (!result._ok || !Array.isArray(result.data)) throw new Error(result.message || 'Página inválida');
+                    db.push(...result.data);
+                    if (page >= (result.total_pages || 1)) break;
+                    page++;
                 }
 
                 renderDirectoryTable(db);
@@ -186,7 +156,7 @@
                     <td>${anvi.revisao || ''}</td>
                     <td>${anvi.cliente || ''}</td>
                     <td>${anvi.projeto || ''}</td>
-                    <td>${anvi.dataANVI || ''}</td>
+                    <td>${anvi.dataANVI || anvi.data_anvi || ''}</td>
                     <td>
                         <button class="btn btn-sm btn-primary me-1" onclick="abrirANVI('${anvi.id}')">
                             <i class="fas fa-folder-open"></i> Abrir
@@ -218,8 +188,8 @@
             }
 
             masterANVI.innerHTML = anvis.map(anvi => {
-                const dataCriacao = anvi.timestamps && anvi.timestamps.dataCriacao ? new Date(anvi.timestamps.dataCriacao) : new Date();
-                const dataFormatada = dataCriacao.toLocaleDateString('pt-BR');
+                const dataCriacao = new Date(anvi.data_criacao || anvi.timestamps?.dataCriacao);
+                const dataFormatada = isNaN(dataCriacao) ? '—' : dataCriacao.toLocaleDateString('pt-BR');
                 const badgeClass = anvi.status === 'aprovada' ? 'bg-success' :
                     anvi.status === 'aprovada-condicional' ? 'bg-warning' :
                     anvi.status === 'em-andamento' ? 'bg-info' : 'bg-secondary';
@@ -264,6 +234,7 @@
 
                 setTimeout(() => {
                     deps.updateAllCalculations();
+                    global.updateAnviSummary?.();
                     deps.validarConsistenciaGeral();
                 }, 500);
 
@@ -279,13 +250,14 @@
         }
 
         function aplicarAnviNaTela(anvi) {
+            state.numero = anvi.numero;
+            state.revisao = anvi.revisao;
+            deps.restaurarTodosDados(anvi);
             if (Array.isArray(anvi.desenhos)) {
                 deps.setDesenhos(anvi.desenhos);
             } else {
                 deps.setDesenhos([]);
             }
-
-            deps.restaurarTodosDados(anvi);
 
             document.getElementById('anviNumber').value = anvi.numero || '';
             document.getElementById('revisaoANVI').value = anvi.revisao || '';
@@ -302,7 +274,8 @@
                 const anvi = await api.getAnviById(id);
                 if (!anvi._ok) throw new Error('Erro ao carregar ANVI');
 
-                deps.restaurarTodosDados(anvi);
+                aplicarAnviNaTela(anvi);
+                await deps.verificarVinculoComProjeto?.();
                 document.querySelectorAll('input, select, textarea, button').forEach(el => {
                     if (!el.classList.contains('btn-outline-primary') &&
                         !el.classList.contains('btn-info') &&
@@ -405,70 +378,11 @@
             } catch (e) {
                 console.error('Erro ao desbloquear ANVI:', e);
             } finally {
-                state.id = null;
-                state.bloqueada = false;
+                if (state.id === id) {
+                    state.id = null;
+                    state.bloqueada = false;
+                }
             }
-        }
-
-        function mostrarModalConflito(dadosConflito) {
-            return new Promise((resolve) => {
-                const modalHtml = `
-                    <div class="modal fade" id="conflitoModal" tabindex="-1">
-                        <div class="modal-dialog">
-                            <div class="modal-content">
-                                <div class="modal-header" style="background: #b71c1c; color: white;">
-                                    <h5 class="modal-title"><i class="fas fa-exclamation-triangle me-2"></i>CONFLITO DETECTADO</h5>
-                                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
-                                </div>
-                                <div class="modal-body">
-                                    <p><strong>${dadosConflito.message}</strong></p>
-                                    <p>Outro usuario salvou alteracoes enquanto voce editava esta ANVI.</p>
-                                    <div class="alert alert-warning">
-                                        <i class="fas fa-info-circle me-2"></i>
-                                        Suas alteracoes podem sobrescrever as do outro usuario.
-                                    </div>
-                                </div>
-                                <div class="modal-footer">
-                                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                                    <button type="button" class="btn btn-info" id="btnRecarregar">
-                                        <i class="fas fa-sync-alt me-2"></i>Recarregar versao atual
-                                    </button>
-                                    <button type="button" class="btn btn-danger" id="btnSobrescrever">
-                                        <i class="fas fa-exclamation-circle me-2"></i>Sobrescrever mesmo assim
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>`;
-
-                const modalExistente = document.getElementById('conflitoModal');
-                if (modalExistente) modalExistente.remove();
-
-                document.body.insertAdjacentHTML('beforeend', modalHtml);
-
-                const modalElement = document.getElementById('conflitoModal');
-                const modal = new bootstrap.Modal(modalElement, {
-                    backdrop: 'static',
-                    keyboard: false
-                });
-
-                document.getElementById('btnRecarregar').addEventListener('click', () => {
-                    modal.hide();
-                    resolve('recarregar');
-                });
-
-                document.getElementById('btnSobrescrever').addEventListener('click', () => {
-                    modal.hide();
-                    resolve('sobrescrever');
-                });
-
-                modal.show();
-
-                modalElement.addEventListener('hidden.bs.modal', function () {
-                    this.remove();
-                    resolve('cancelar');
-                });
-            });
         }
 
         function mostrarModalBloqueio(usuario, data) {
@@ -504,7 +418,6 @@
 
         return {
             salvarANVI,
-            salvarANVIForcado,
             carregarANVIs,
             abrirANVI,
             abrirANVISomenteLeitura,
@@ -513,7 +426,6 @@
             bloquearANVI,
             renovarBloqueioANVI,
             desbloquearANVI,
-            mostrarModalConflito,
             mostrarModalBloqueio,
             getState() {
                 return state;

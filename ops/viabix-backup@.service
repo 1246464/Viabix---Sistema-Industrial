@@ -1,0 +1,17 @@
+[Unit]
+Description=Via Bix MariaDB %i
+After=mariadb.service
+RequiresMountsFor=/var/backups/viabix
+
+[Service]
+User=viabix-backup
+EnvironmentFile=/etc/viabix/backup.env
+ExecStart=/usr/bin/python3 /opt/viabix/ops/backup.py %i
+Restart=on-failure
+RestartSec=60
+PrivateTmp=true
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -1,5 +1,5 @@
 ﻿// CONSTANTES
-let ENCARGOS_SOCIAIS = 1.8; // 80% de encargos sobre salário (valor padrão)
+let markupInvalido = false;
 
 // VARIÁVEIS GLOBAIS DE ESTADO
 window.totalCustosFixos = 0;
@@ -33,6 +33,11 @@ const INDUSTRY = {
 // =========================================
 // FUNÇÕES CORRIGIDAS DO SISTEMA (MANTIDAS DO ORIGINAL)
 // =========================================
+function lerPercentual(id, padrao) {
+    const valor = parseFloat(document.getElementById(id)?.value);
+    return Number.isFinite(valor) ? valor : padrao;
+}
+
 function updateMateriaisComCredito(tableId, totalInputId) {
     const table = document.getElementById(tableId);
     if (!table) return;
@@ -43,8 +48,8 @@ function updateMateriaisComCredito(tableId, totalInputId) {
     const regimePisCofins = document.getElementById('regimePisCofins')?.value || 'nao-cumulativo';
     const isNaoCumulativo = regimePisCofins === 'nao-cumulativo';
     
-    const aliquotaPIS = parseFloat(document.getElementById('aliquotaPIS')?.value) || 1.65;
-    const aliquotaCOFINS = parseFloat(document.getElementById('aliquotaCOFINS')?.value) || 7.6;
+    const aliquotaPIS = lerPercentual('aliquotaPIS', 1.65);
+    const aliquotaCOFINS = lerPercentual('aliquotaCOFINS', 7.6);
 
     rows.forEach(row => {
         const qty = parseFloat(row.querySelector('.qty-input')?.value) || 0;
@@ -122,9 +127,8 @@ function atualizarCalculoMaoObra(row) {
         const price = parseFloat(priceInput.value) || 0;
         const qty = parseFloat(qtyInput.value) || 1;
         
-        atualizarEncargos();
-        
-        const total = (time / 60) * price * ENCARGOS_SOCIAIS * qty;
+        const fatorEncargos = 1 + lerPercentual('encargosSociais', 80) / 100;
+        const total = (time / 60) * price * fatorEncargos * qty;
         totalInput.value = total.toFixed(2);
     }
 }
@@ -147,56 +151,45 @@ function updatePontoEquilibrioAnaliseCorrigido() {
 
         const custoVariavelUnitarioTotal = calcularCustoVariavelUnitario();
         
-        console.log('📊 Ponto de Equilíbrio - Valores:');
-        console.log('   Custo Variável Total:', custoVariavelUnitarioTotal);
-        console.log('   Preço Base:', precoBase);
-        console.log('   Custos Fixos:', totalCustosFixos);
-
-        let pontoEquilibrioQtd = 0;
-        if (precoBase > custoVariavelUnitarioTotal && precoBase > 0 && totalCustosFixos > 0) {
-            pontoEquilibrioQtd = totalCustosFixos / (precoBase - custoVariavelUnitarioTotal);
-        } else if (precoBase > 0 && precoBase <= custoVariavelUnitarioTotal) {
-            pontoEquilibrioQtd = Infinity;
-        }
-
-        pontoEquilibrioQtd = pontoEquilibrioQtd === Infinity ? 999999 : Math.max(0, pontoEquilibrioQtd);
-
+        const margem = precoBase - custoVariavelUnitarioTotal;
+        const inatingivel = margem <= 0 && (precoBase > 0 || totalCustosFixos > 0 || custoVariavelUnitarioTotal > 0);
+        const pontoEquilibrioQtd = margem > 0 ? Math.max(0, totalCustosFixos / margem) : 0;
         const pontoEquilibrioValor = pontoEquilibrioQtd * precoBase;
         const volumeMensal = parseFloat(document.getElementById('monthlyVolume').value) || 0;
-        const margemSegurancaPercent = volumeMensal > 0 && pontoEquilibrioQtd !== Infinity ? 
+        const margemSegurancaPercent = volumeMensal > 0 ?
             ((volumeMensal - pontoEquilibrioQtd) / volumeMensal) * 100 : 0;
 
         const resumoPontoEquilibrioQtd = document.getElementById('resumoPontoEquilibrioQtd');
         if (resumoPontoEquilibrioQtd) {
-            resumoPontoEquilibrioQtd.textContent = pontoEquilibrioQtd === Infinity ? 
+            resumoPontoEquilibrioQtd.textContent = inatingivel ?
                 'Inatingível' : pontoEquilibrioQtd.toFixed(0) + ' unidades';
         }
 
         const resumoPontoEquilibrioValor = document.getElementById('resumoPontoEquilibrioValor');
         if (resumoPontoEquilibrioValor) {
-            resumoPontoEquilibrioValor.textContent = pontoEquilibrioQtd === Infinity ? 
-                'R$ 0,00' : formatMoney(pontoEquilibrioValor);
+            resumoPontoEquilibrioValor.textContent = inatingivel ?
+                'Inatingível' : formatMoney(pontoEquilibrioValor);
         }
 
         const resumoMargemSegurancaPercent = document.getElementById('resumoMargemSegurancaPercent');
         if (resumoMargemSegurancaPercent) {
-            resumoMargemSegurancaPercent.textContent = pontoEquilibrioQtd === Infinity ? 
-                '-100%' : margemSegurancaPercent.toFixed(1) + '%';
+            resumoMargemSegurancaPercent.textContent = inatingivel ?
+                '—' : margemSegurancaPercent.toFixed(1) + '%';
         }
 
         const calcPontoEquilibrioQtd = document.getElementById('calcPontoEquilibrioQtd');
         if (calcPontoEquilibrioQtd) {
-            calcPontoEquilibrioQtd.textContent = pontoEquilibrioQtd === Infinity ? '∞' : pontoEquilibrioQtd.toFixed(0);
+            calcPontoEquilibrioQtd.textContent = inatingivel ? '∞' : pontoEquilibrioQtd.toFixed(0);
         }
         
         const calcPontoEquilibrioValor = document.getElementById('calcPontoEquilibrioValor');
         if (calcPontoEquilibrioValor) {
-            calcPontoEquilibrioValor.textContent = pontoEquilibrioQtd === Infinity ? '∞' : pontoEquilibrioValor.toFixed(2);
+            calcPontoEquilibrioValor.textContent = inatingivel ? '∞' : pontoEquilibrioValor.toFixed(2);
         }
         
         const calcMargemSegurancaPercent = document.getElementById('calcMargemSegurancaPercent');
         if (calcMargemSegurancaPercent) {
-            calcMargemSegurancaPercent.textContent = pontoEquilibrioQtd === Infinity ? '-100.0' : margemSegurancaPercent.toFixed(1);
+            calcMargemSegurancaPercent.textContent = inatingivel ? '—' : margemSegurancaPercent.toFixed(1);
         }
 
     } catch (error) {
@@ -263,7 +256,8 @@ function updateCustosIndiretosTotalCorrigidoComBloqueio() {
 
         if (valorInput && tipoSelect && percentualInput && rateioValorInput) {
             const valor = parseFloat(valorInput.value) || 0;
-            let percentualRateio = parseFloat(percentualInput.value) || 100;
+            let percentualRateio = parseFloat(percentualInput.value);
+            if (!Number.isFinite(percentualRateio)) percentualRateio = 100;
 
             if (percentualRateio > 100) {
                 percentualRateio = 100;
@@ -452,23 +446,7 @@ function calcularMargemContribuicao() {
             precoBase = parseFloat(precoText) || 0;
         }
 
-        const totalMateriaPrima = parseFloat(document.getElementById('totalMateriaPrima')?.value) || 0;
-        const totalInsumos = parseFloat(document.getElementById('totalInsumos')?.value) || 0;
-        const totalComponentes = parseFloat(document.getElementById('totalComponentes')?.value) || 0;
-        const totalEmbalagem = parseFloat(document.getElementById('totalEmbalagem')?.value) || 0;
-
-        let totalFerramentalPorPeca = getTotalFerramentalPorPeca();
-
-        const totalMaoObraDireta = parseFloat(document.getElementById('totalMaoObraDireta')?.value) || 0;
-        const totalMaoObraIndireta = parseFloat(document.getElementById('totalMaoObraIndireta')?.value) || 0;
-        const totalProcesso = parseFloat(document.getElementById('totalProcesso')?.value) || 0;
-        const custoVariavelPorPeca = window.custoVariavelPorPeca || 0;
-
-        const custoVariavelUnitarioTotal = totalMateriaPrima + totalInsumos + totalComponentes + totalEmbalagem + 
-                                         totalFerramentalPorPeca + 
-                                         totalMaoObraDireta + totalMaoObraIndireta + totalProcesso + custoVariavelPorPeca;
-
-        const margemContribuicao = precoBase - custoVariavelUnitarioTotal;
+        const margemContribuicao = precoBase - calcularCustoVariavelUnitario();
         const indiceContribuicao = precoBase > 0 ? (margemContribuicao / precoBase) * 100 : 0;
 
         return {
@@ -490,24 +468,11 @@ function atualizarPainelCapacidade() {
 
     try {
         const capacidade = calcularCapacidadeProdutiva();
-        const margemContrib = calcularMargemContribuicao();
-        
-        const volumeMensal = parseFloat(document.getElementById('monthlyVolume').value) || 0;
-        const precoBaseElement = document.getElementById('precoBaseAtual');
-        let precoBase = 0;
-        if (precoBaseElement) {
-            const precoText = precoBaseElement.textContent
-                .replace('R$ ', '')
-                .replace(/\./g, '')
-                .replace(',', '.');
-            precoBase = parseFloat(precoText) || 0;
-        }
-        
-        const custoVariavelUnitario = calcularCustoVariavelUnitario();
-        const margemContribuicao = precoBase - custoVariavelUnitario;
-        
+        const { margem: margemContribuicao } = calcularMargemContribuicao();
+
         const roi = parseFloat(document.getElementById('dreROI')?.textContent?.replace('%', '').replace(',', '.')) || 0;
-        const payback = parseFloat(document.getElementById('drePayback')?.textContent?.replace(' meses', '').replace(',', '.')) || 0;
+        const paybackTexto = document.getElementById('drePayback')?.textContent || '';
+        const payback = parseFloat(paybackTexto.replace(',', '.'));
         const vidaUtil = window.vidaUtilMeses || 0;
         
         const validacoes = [];
@@ -520,18 +485,18 @@ function atualizarPainelCapacidade() {
         }
         
         validacoes.push({
-            texto: `Preço de venda cobre custos variáveis com impostos (Margem de contribuição: R$ ${margemContribuicao.toFixed(2).replace('.', ',')})`,
+            texto: `Margem de contribuição (R$ ${margemContribuicao.toFixed(2).replace('.', ',')})`,
             valida: margemContribuicao > 0
         });
         
         validacoes.push({
-            texto: `ROI adequado: ${roi.toFixed(1)}%`,
+            texto: `ROI anual: ${roi.toFixed(1)}%`,
             valida: roi >= INDUSTRY.ROI_MINIMO_RECOMENDADO
         });
         
         validacoes.push({
-            texto: `Payback rápido: ${payback.toFixed(1)} meses`,
-            valida: payback <= INDUSTRY.PAYBACK_MAXIMO_RECOMENDADO
+            texto: `Payback: ${paybackTexto}`,
+            valida: Number.isFinite(payback) && payback > 0 && payback <= INDUSTRY.PAYBACK_MAXIMO_RECOMENDADO
         });
         
         validacoes.push({
@@ -625,74 +590,7 @@ function updateMemorialCalculationsCorrigidoFinal() {
 
         document.getElementById('calcCustoUnitarioResult').textContent = custoUnitarioTotal.toFixed(2);
 
-        const margemLucro = parseFloat(document.getElementById('margemLucroMarkup')?.value) || 0;
-        const ipi = parseFloat(document.getElementById('aliquotaIPI')?.value) || 0;
-        const icms = parseFloat(document.getElementById('aliquotaICMS')?.value) || 0;
-        const pis = parseFloat(document.getElementById('aliquotaPIS')?.value) || 0;
-        const cofins = parseFloat(document.getElementById('aliquotaCOFINS')?.value) || 0;
-        const iss = parseFloat(document.getElementById('aliquotaISS')?.value) || 0;
-
-        const regimeTributario = document.getElementById('regimeTributario')?.value || 'lucro-real';
-        const percentualPresumido = parseFloat(document.getElementById('percentualPresumido')?.value) || 8;
-
-        let aliquotaIRPJCSLLFaturamento = 0;
-        if (regimeTributario === 'lucro-presumido' || regimeTributario === 'reforma-2027') {
-            const irpj = parseFloat(document.getElementById('aliquotaIRPJ')?.value) || 15;
-            const csll = parseFloat(document.getElementById('aliquotaCSLL')?.value) || 9;
-            aliquotaIRPJCSLLFaturamento = (irpj + csll) * (percentualPresumido / 100);
-        }
-
-        const aliquotaCBS = parseFloat(document.getElementById('aliquotaCBS')?.value) || 12.5;
-        const aliquotaIBS = parseFloat(document.getElementById('aliquotaIBS')?.value) || 14;
-        const aliquotaIS = parseFloat(document.getElementById('aliquotaIS')?.value) || 0;
-
-        let impostosPorDentro = 0;
-        if (regimeTributario === 'reforma-2027') {
-            impostosPorDentro = aliquotaIBS + aliquotaCBS + aliquotaIS + aliquotaIRPJCSLLFaturamento;
-        } else {
-            impostosPorDentro = icms + pis + cofins + iss + aliquotaIRPJCSLLFaturamento;
-        }
-        
-        const somaMarkup = impostosPorDentro + margemLucro;
-
-        let markup = 1;
-        if (somaMarkup < 100) {
-            markup = 1 / (1 - somaMarkup / 100);
-        }
-
-        document.getElementById('calcMarkupValue').textContent = markup.toFixed(4);
-
-        const precoBase = custoUnitarioTotal * markup;
-        document.getElementById('calcPrecoBase').textContent = precoBase.toFixed(2);
-
-        const precoFinal = precoBase * (1 + ipi / 100);
-        document.getElementById('calcPrecoFinal').textContent = precoFinal.toFixed(2);
-
-        const totalCustosFixos = window.totalCustosFixos || 0;
-        
-        const custoVariavelUnitarioTotal = totalMateriaPrima + totalInsumos + totalComponentes + totalEmbalagem + 
-                                         totalFerramentalPorPeca + 
-                                         totalMaoObraDireta + totalMaoObraIndireta + totalProcesso + custoVariavelPorPeca;
-
         const volumeMensal = parseFloat(document.getElementById('monthlyVolume').value) || 0;
-
-        let pontoEquilibrioQtd = 0;
-        if (precoBase > custoVariavelUnitarioTotal && precoBase > 0 && totalCustosFixos > 0) {
-            pontoEquilibrioQtd = totalCustosFixos / (precoBase - custoVariavelUnitarioTotal);
-        } else if (precoBase > 0 && precoBase <= custoVariavelUnitarioTotal) {
-            pontoEquilibrioQtd = Infinity;
-        }
-
-        pontoEquilibrioQtd = pontoEquilibrioQtd === Infinity ? 999999 : Math.max(0, pontoEquilibrioQtd);
-
-        document.getElementById('calcPontoEquilibrioQtd').textContent = pontoEquilibrioQtd === Infinity ? '∞' : pontoEquilibrioQtd.toFixed(0);
-
-        const pontoEquilibrioValor = pontoEquilibrioQtd * precoBase;
-        document.getElementById('calcPontoEquilibrioValor').textContent = pontoEquilibrioQtd === Infinity ? '∞' : pontoEquilibrioValor.toFixed(2);
-
-        const margemSegurancaPercent = volumeMensal > 0 && pontoEquilibrioQtd !== Infinity ? 
-            ((volumeMensal - pontoEquilibrioQtd) / volumeMensal) * 100 : 0;
-        document.getElementById('calcMargemSegurancaPercent').textContent = pontoEquilibrioQtd === Infinity ? '-100.0' : margemSegurancaPercent.toFixed(1);
 
         const output = parseFloat(document.querySelector('#processTable .output-input')?.value) || 0;
         const efficiency = parseFloat(document.querySelector('#processTable .efficiency-input')?.value) || 100;
@@ -709,7 +607,7 @@ function updateMemorialCalculationsCorrigidoFinal() {
         document.getElementById('calcMargemContribuicao').textContent = margemContrib.margem.toFixed(2);
         document.getElementById('calcIndiceContribuicao').textContent = margemContrib.indice.toFixed(1);
 
-        const encargosPercent = parseFloat(document.getElementById('encargosSociais')?.value) || 80;
+        const encargosPercent = lerPercentual('encargosSociais', 80);
         document.getElementById('encargosDisplay').textContent = encargosPercent + '%';
 
     } catch (error) {
@@ -739,8 +637,8 @@ function updatePrecoSugeridoCorrigidoComIRPJCSLL() {
     let icms = parseFloat(document.getElementById('aliquotaICMS')?.value) || 0;
     let iss = parseFloat(document.getElementById('aliquotaISS')?.value) || 0;
     
-    const aliquotaCBS = parseFloat(document.getElementById('aliquotaCBS')?.value) || 12.5;
-    const aliquotaIBS = parseFloat(document.getElementById('aliquotaIBS')?.value) || 14;
+    const aliquotaCBS = lerPercentual('aliquotaCBS', 12.5);
+    const aliquotaIBS = lerPercentual('aliquotaIBS', 14);
     const aliquotaIS = parseFloat(document.getElementById('aliquotaIS')?.value) || 0;
     
     const ipi = parseFloat(document.getElementById('aliquotaIPI')?.value) || 0;
@@ -748,8 +646,8 @@ function updatePrecoSugeridoCorrigidoComIRPJCSLL() {
     let aliquotaIRPJCSLLFaturamento = 0;
     
     if (regimeTributario === 'lucro-presumido' || regimeTributario === 'reforma-2027') {
-        const irpj = parseFloat(document.getElementById('aliquotaIRPJ')?.value) || 15;
-        const csll = parseFloat(document.getElementById('aliquotaCSLL')?.value) || 9;
+        const irpj = lerPercentual('aliquotaIRPJ', 15);
+        const csll = lerPercentual('aliquotaCSLL', 9);
         aliquotaIRPJCSLLFaturamento = (irpj + csll) * (percentualPresumido / 100);
     } else if (regimeTributario === 'lucro-real') {
         aliquotaIRPJCSLLFaturamento = 0;
@@ -758,7 +656,6 @@ function updatePrecoSugeridoCorrigidoComIRPJCSLL() {
     }
 
     let impostosPorDentro = 0;
-    let somaMarkup = 0;
     
     if (regimeTributario === 'reforma-2027') {
         impostosPorDentro = aliquotaIBS + aliquotaCBS + aliquotaIS + aliquotaIRPJCSLLFaturamento;
@@ -768,38 +665,39 @@ function updatePrecoSugeridoCorrigidoComIRPJCSLL() {
         impostosPorDentro = icms + aliquotaPIS + aliquotaCOFINS + iss + aliquotaIRPJCSLLFaturamento;
     }
     
-    somaMarkup = impostosPorDentro + margemLucro;
+    const somaMarkup = impostosPorDentro + margemLucro;
 
-    let markup = 1;
-    if (somaMarkup < 100) {
-        markup = 1 / (1 - somaMarkup / 100);
-    } else {
-        console.error('ERRO: Soma dos percentuais de markup excede 100%');
-        markup = 2;
-    }
-
+    const markupValido = somaMarkup < 100;
+    markupInvalido = !markupValido;
+    const markup = markupValido ? 1 / (1 - somaMarkup / 100) : 0;
+    const markupTexto = markupValido ? markup.toFixed(4) : 'Inválido';
     const precoBase = custoUnitarioTotal * markup;
     const precoFinal = precoBase * (1 + ipi / 100);
+
+    // O memorial e o resumo devem usar a mesma fórmula e o mesmo arredondamento.
+    document.getElementById('calcMarkupValue').textContent = markupTexto;
+    document.getElementById('calcPrecoBase').textContent = markupValido ? precoBase.toFixed(2) : '—';
+    document.getElementById('calcPrecoFinal').textContent = markupValido ? precoFinal.toFixed(2) : '—';
 
     const custoUnitarioBase = document.getElementById('custoUnitarioBase');
     if (custoUnitarioBase) custoUnitarioBase.textContent = formatMoney(custoUnitarioTotal);
 
     const markupAtual = document.getElementById('markupAtual');
-    if (markupAtual) markupAtual.textContent = markup.toFixed(4);
+    if (markupAtual) markupAtual.textContent = markupTexto;
 
     const precoBaseAtual = document.getElementById('precoBaseAtual');
-    if (precoBaseAtual) precoBaseAtual.textContent = formatMoney(precoBase);
+    if (precoBaseAtual) precoBaseAtual.textContent = markupValido ? formatMoney(precoBase) : 'Indisponível';
 
     const ipiAtual = document.getElementById('ipiAtual');
     if (ipiAtual) ipiAtual.textContent = ipi.toFixed(2) + '%';
 
     const precoSugeridoDestaque = document.getElementById('precoSugeridoDestaque');
     if (precoSugeridoDestaque) {
-        precoSugeridoDestaque.textContent = formatMoney(precoFinal);
+        precoSugeridoDestaque.textContent = markupValido ? formatMoney(precoFinal) : 'Indisponível';
     }
 
     const resumoMarkup = document.getElementById('resumoMarkup');
-    if (resumoMarkup) resumoMarkup.textContent = markup.toFixed(4);
+    if (resumoMarkup) resumoMarkup.textContent = markupTexto;
 
     const resumoIPI = document.getElementById('resumoIPI');
     if (resumoIPI) resumoIPI.textContent = ipi.toFixed(2) + '%';
@@ -833,7 +731,11 @@ function updatePrecoSugeridoCorrigidoComIRPJCSLL() {
     const markupDemonstracao = document.getElementById('markupDemonstracao');
     const markupFormulaDetalhada = document.getElementById('markupFormulaDetalhada');
     
-    if (markupDemonstracao) {
+    if (!markupValido) {
+        const aviso = 'A soma dos impostos e da margem deve ser inferior a 100% para calcular o preço.';
+        if (markupDemonstracao) markupDemonstracao.textContent = aviso;
+        if (markupFormulaDetalhada) markupFormulaDetalhada.textContent = aviso;
+    } else if (markupDemonstracao) {
         if (regimeTributario === 'reforma-2027') {
             markupDemonstracao.innerHTML = `Markup = 1 / (1 - (IBS ${aliquotaIBS.toFixed(2)}% + CBS ${aliquotaCBS.toFixed(2)}% + IS ${aliquotaIS.toFixed(2)}% + IRPJ/CSLL ${aliquotaIRPJCSLLFaturamento.toFixed(2)}% + Margem ${margemLucro.toFixed(2)}%) / 100) = 1 / (1 - ${somaMarkup.toFixed(2)}/100) = 1 / ${(1 - somaMarkup/100).toFixed(4)} = ${markup.toFixed(4)}`;
             if (markupFormulaDetalhada) {
@@ -858,7 +760,7 @@ function updatePrecoSugeridoCorrigidoComIRPJCSLL() {
     }
 
     const monthlyVolume = parseFloat(document.getElementById('monthlyVolume')?.value) || 0;
-    const faturamentoMensal = precoFinal * monthlyVolume;
+    const faturamentoMensal = money(precoFinal) * monthlyVolume;
     const resumoFaturamentoMensal = document.getElementById('resumoFaturamentoMensal');
     if (resumoFaturamentoMensal) {
         resumoFaturamentoMensal.textContent = formatMoney(faturamentoMensal);
@@ -898,6 +800,7 @@ function updateAllCalculations() {
 
     try {
         updateAllTableTotals();
+        if (window.rateioBloqueado) return;
         updateResumoFinanceiro();
         updatePrecoSugeridoCorrigidoComIRPJCSLL();
         updatePontoEquilibrioAnaliseCorrigido();
@@ -933,6 +836,8 @@ function updateAllTableTotals() {
     
     updateEmbalagemTotal();
     
+    document.querySelectorAll('#maoObraTable tbody tr, #maoObraIndiretaTable tbody tr')
+        .forEach(atualizarCalculoMaoObra);
     updateTableTotal('maoObraTable', 'totalMaoObraDireta');
     updateTableTotal('maoObraIndiretaTable', 'totalMaoObraIndireta');
     
@@ -1265,8 +1170,8 @@ function updateDRECompleto() {
         const aliquotaCOFINS = parseFloat(document.getElementById('aliquotaCOFINS').value) || 0;
         const aliquotaISS = parseFloat(document.getElementById('aliquotaISS').value) || 0;
         
-        const aliquotaCBS = parseFloat(document.getElementById('aliquotaCBS')?.value) || 12.5;
-        const aliquotaIBS = parseFloat(document.getElementById('aliquotaIBS')?.value) || 14;
+        const aliquotaCBS = lerPercentual('aliquotaCBS', 12.5);
+        const aliquotaIBS = lerPercentual('aliquotaIBS', 14);
         const aliquotaIS = parseFloat(document.getElementById('aliquotaIS')?.value) || 0;
 
         const valorIPI = receitaBruta - (receitaBruta / (1 + aliquotaIPI/100));
@@ -1373,8 +1278,8 @@ function updateDRECompleto() {
         document.getElementById('dreMargemOperacional').textContent = formatPercent(margemOperacional);
 
         const percentualPresumido = parseFloat(document.getElementById('percentualPresumido').value) || 8;
-        const aliquotaIRPJ = parseFloat(document.getElementById('aliquotaIRPJ').value) || 15;
-        const aliquotaCSLL = parseFloat(document.getElementById('aliquotaCSLL').value) || 9;
+        const aliquotaIRPJ = lerPercentual('aliquotaIRPJ', 15);
+        const aliquotaCSLL = lerPercentual('aliquotaCSLL', 9);
         const aliquotaIRPJAdicional = parseFloat(document.getElementById('aliquotaIRPJAdicional').value) || 0;
 
         let valorIRPJ = 0, valorCSLL = 0, valorIRPJAdicional = 0;
@@ -1388,7 +1293,7 @@ function updateDRECompleto() {
                 const excedente = basePresumida - 20000;
                 valorIRPJAdicional = excedente * (aliquotaIRPJAdicional / 100);
             }
-        } else if (regimeTributario === 'lucro-real') {
+        } else if (regimeTributario === 'lucro-real' && lucroOperacional > 0) {
             valorIRPJ = lucroOperacional * 0.15;
             valorCSLL = lucroOperacional * 0.09;
             if (lucroOperacional > 20000) {
@@ -1417,8 +1322,10 @@ function updateDRECompleto() {
         const roi = totalInvestimento > 0 ? (lucroLiquido * 12 / totalInvestimento) * 100 : 0;
         document.getElementById('dreROI').textContent = roi.toFixed(1) + '%';
 
-        const payback = lucroLiquido > 0 ? totalInvestimento / lucroLiquido : 0;
-        document.getElementById('drePayback').textContent = payback.toFixed(1) + ' meses';
+        const payback = totalInvestimento > 0 && lucroLiquido > 0 ? totalInvestimento / lucroLiquido : null;
+        const paybackTexto = payback !== null ? payback.toFixed(1) + ' meses'
+            : totalInvestimento > 0 ? 'Sem retorno' : 'Não se aplica';
+        document.getElementById('drePayback').textContent = paybackTexto;
 
         const roiCalculadoElement = document.getElementById('roiCalculado');
         if (roiCalculadoElement) {
@@ -1428,7 +1335,7 @@ function updateDRECompleto() {
 
         const paybackCalculadoElement = document.getElementById('paybackCalculado');
         if (paybackCalculadoElement) {
-            paybackCalculadoElement.textContent = payback.toFixed(1) + ' meses';
+            paybackCalculadoElement.textContent = paybackTexto;
         }
 
         const lucroLiquidoUnidadeElement = document.getElementById('lucroLiquidoUnidade');
@@ -1459,7 +1366,9 @@ function updateDRECompleto() {
             analise += ' ROI dentro dos parâmetros.';
         }
 
-        if (payback > INDUSTRY.PAYBACK_MAXIMO_RECOMENDADO) {
+        if (payback === null && totalInvestimento > 0) {
+            analise += ' Sem retorno do investimento com o resultado atual.';
+        } else if (payback > INDUSTRY.PAYBACK_MAXIMO_RECOMENDADO) {
             analise += ' Payback longo.';
         }
 

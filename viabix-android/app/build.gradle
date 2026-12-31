@@ -23,8 +23,9 @@ android {
         applicationId "com.viabix.app"
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        buildConfigField 'boolean', 'HOMOLOGACAO', 'false'
+        versionCode 2
+        versionName "1.1.0"
 
         buildConfigField 'String', 'API_BASE_URL', '"' + viabixApiBaseUrl.replace('"', '\\"') + '"'
         manifestPlaceholders = [usesCleartextTraffic: 'false']
@@ -46,6 +47,28 @@ android {
             manifestPlaceholders = [usesCleartextTraffic: 'false']
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
+        review {
+            initWith release
+            applicationIdSuffix ".revisao"
+            versionNameSuffix "-rc1"
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+        }
+        homolog {
+            initWith release
+            applicationIdSuffix ".homolog"
+            versionNameSuffix "-homolog.2"
+            buildConfigField 'boolean', 'HOMOLOGACAO', 'true'
+            buildConfigField 'String', 'API_BASE_URL', '""'
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+        }
+    }
+    // A variante local não compila o cliente HTTP nem possui permissão de rede.
+    sourceSets {
+        debug.java.srcDir 'src/online/java'
+        review.java.srcDir 'src/online/java'
+        release.java.srcDir 'src/online/java'
     }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17

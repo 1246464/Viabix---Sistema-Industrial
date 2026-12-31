@@ -1,5 +1,8 @@
 package com.viabix.app.presentation.screens.login
 
+import com.viabix.app.BuildConfig
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,7 +23,9 @@ fun LoginScreen(
     onLoginSuccess: () -> Unit
 ) {
     val loginState by viewModel.loginState.collectAsState()
+    var demo by remember { mutableStateOf(BuildConfig.HOMOLOGACAO) }
     var emailInput by remember { mutableStateOf("") }
+    var codigo by remember { mutableStateOf("") }
     var passwordInput by remember { mutableStateOf("") }
 
     LaunchedEffect(loginState.isLoggedIn) {
@@ -43,7 +48,7 @@ fun LoginScreen(
             colors = CardDefaults.cardColors(containerColor = Color.White)
         ) {
             Column(
-                modifier = Modifier.padding(32.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(if (BuildConfig.HOMOLOGACAO) 24.dp else 32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
@@ -54,45 +59,63 @@ fun LoginScreen(
                     color = Color(0xFF1d7a4a)
                 )
 
-                Text(
-                    "Sistema Industrial",
-                    fontSize = 14.sp,
-                    color = Color.Gray
-                )
+                if (BuildConfig.HOMOLOGACAO) {
+                    Text("Use apenas e-mails e senhas de teste neste aparelho.")
+                    TextButton(onClick = { demo = !demo; passwordInput = "" }) {
+                        Text(if (BuildConfig.HOMOLOGACAO && demo) "Entrar com e-mail da equipe" else "Usar administrador de teste")
+                    }
+                }
+                if (BuildConfig.HOMOLOGACAO && demo) {
+                    Text("Homologação local", style = MaterialTheme.typography.titleMedium)
+                    Text("Teste a ANVI HML-001 e o projeto vinculado. Os dados são fictícios e ficam neste aparelho. Não é preciso informar senha.")
+                } else {
+                    Text(
+                        "Sistema Industrial",
+                        fontSize = 14.sp,
+                        color = Color.Gray
+                    )
 
-                Spacer(modifier = Modifier.height(24.dp))
+                    Spacer(modifier = Modifier.height(24.dp))
 
-                TextField(
-                    value = emailInput,
-                    onValueChange = { emailInput = it },
-                    label = { Text("Email") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color(0xFFF5F5F5),
-                        unfocusedContainerColor = Color(0xFFF5F5F5),
-                        focusedIndicatorColor = Color(0xFF1d7a4a),
-                        unfocusedIndicatorColor = Color.Gray.copy(alpha = 0.3f)
-                    ),
-                    shape = RoundedCornerShape(8.dp)
-                )
+                    TextField(
+                        value = emailInput,
+                        onValueChange = { emailInput = it },
+                        label = { Text("E-mail de acesso") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color(0xFFF5F5F5),
+                            unfocusedContainerColor = Color(0xFFF5F5F5),
+                            focusedIndicatorColor = Color(0xFF1d7a4a),
+                            unfocusedIndicatorColor = Color.Gray.copy(alpha = 0.3f)
+                        ),
+                        shape = RoundedCornerShape(8.dp)
+                    )
 
-                TextField(
-                    value = passwordInput,
-                    onValueChange = { passwordInput = it },
-                    label = { Text("Senha") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color(0xFFF5F5F5),
-                        unfocusedContainerColor = Color(0xFFF5F5F5),
-                        focusedIndicatorColor = Color(0xFF1d7a4a),
-                        unfocusedIndicatorColor = Color.Gray.copy(alpha = 0.3f)
-                    ),
-                    shape = RoundedCornerShape(8.dp)
-                )
+                    TextField(
+                        value = passwordInput,
+                        onValueChange = { passwordInput = it },
+                        label = { Text("Senha") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        colors = TextFieldDefaults.colors(
+                            focusedContainerColor = Color(0xFFF5F5F5),
+                            unfocusedContainerColor = Color(0xFFF5F5F5),
+                            focusedIndicatorColor = Color(0xFF1d7a4a),
+                            unfocusedIndicatorColor = Color.Gray.copy(alpha = 0.3f)
+                        ),
+                        shape = RoundedCornerShape(8.dp)
+                    )
 
+                }
+
+                if (!BuildConfig.HOMOLOGACAO) {
+                    TextField(value = codigo, onValueChange = { codigo = it.take(20) },
+                        label = { Text("Código 2FA (se ativado)") }, singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth())
+                }
                 if (loginState.error != null) {
                     Text(
                         loginState.error ?: "",
@@ -103,7 +126,10 @@ fun LoginScreen(
                 }
 
                 Button(
-                    onClick = { viewModel.login(emailInput, passwordInput) },
+                    onClick = {
+                        if (BuildConfig.HOMOLOGACAO && demo) viewModel.login("demo", "local")
+                        else viewModel.login(emailInput, passwordInput, codigo)
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp),
@@ -119,7 +145,7 @@ fun LoginScreen(
                             strokeWidth = 2.dp
                         )
                     } else {
-                        Text("Entrar", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        Text(if (BuildConfig.HOMOLOGACAO && demo) "Entrar no teste" else "Entrar", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }

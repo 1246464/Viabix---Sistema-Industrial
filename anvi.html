@@ -124,10 +124,6 @@
                 <button class="btn btn-outline-primary" type="button" onclick="carregarDemoComercialANVI()">
                     <i class="fas fa-wand-magic-sparkles me-2"></i>Demo Comercial
                 </button>
-                <!-- Botão de Gerenciar Usuários (visível apenas para Admin) -->
-                <button class="btn btn-secondary" id="btnGerenciarUsuarios" onclick="abrirModalUsuarios()" style="display: none;">
-                    <i class="fas fa-users-cog me-2"></i>Gerenciar Usuários
-                </button>
             </div>
             <div class="mt-2 mt-md-0 d-flex gap-2 flex-wrap">
                 <span class="badge bg-secondary p-2">
@@ -171,6 +167,7 @@
                 </div>
             </div>
             <div class="linked-project-actions">
+                <a id="linkedProjectCompare" class="btn btn-sm btn-outline-primary" target="_blank" rel="noopener">Comparar previsto e realizado</a>
                 <button class="btn btn-sm btn-outline-primary" type="button" onclick="verificarVinculoComProjeto()">
                     <i class="fas fa-rotate me-1"></i>Atualizar
                 </button>
@@ -214,8 +211,8 @@
             </div>
             <div class="step-summary" id="anviStepSummary">
                 <span class="badge bg-info">Status: <strong id="anviResumoStatus">Em andamento</strong></span>
-                <span class="badge bg-success">Margem: R$ <strong id="anviResumoMargem">0.00</strong></span>
-                <span class="badge bg-secondary">Custo Total: R$ <strong id="anviResumoCustoTotal">0.00</strong></span>
+                <span class="badge bg-success">Lucro mensal · R$ <strong id="anviResumoMargem">0.00</strong></span>
+                <span class="badge bg-secondary">Custo mensal · R$ <strong id="anviResumoCustoTotal">0.00</strong></span>
                 <span class="badge bg-warning text-dark">Preço Sugerido: R$ <strong id="anviResumoPreco">0.00</strong></span>
                 <span class="badge bg-light text-dark">Salvo às <strong id="anviResumoSalvo">--:--</strong></span>
             </div>
@@ -347,6 +344,12 @@
 
         <!-- TODO O CONTEÚDO DO SISTEMA (MANTIDO DO ARQUIVO ORIGINAL) -->
         <form id="viabilityForm">
+            <section class="alert alert-info mt-3" id="avisoResumoManual" hidden>
+                <strong>Previsão informada no aplicativo</strong>
+                <div id="valoresResumoManual"></div>
+                <p>Esta previsão será mantida ao salvar. Os cálculos das tabelas são uma simulação até você optar por usá-los.</p>
+                <button type="button" class="btn btn-outline-primary" onclick="usarCalculoDetalhado()">Usar cálculos das tabelas</button>
+            </section>
             <div class="tab-content" id="myTabContent">
                 
                 <!-- ABA 1: DADOS DO CLIENTE E PROJETO -->
@@ -414,6 +417,18 @@
                                 <div class="col-md-3">
                                     <label class="form-label required" for="monthlyVolume">Volume mensal (peças)</label>
                                     <input class="form-control" id="monthlyVolume" type="number" min="1" value="1000">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label" for="prazoProjeto">Entrega prevista do projeto</label>
+                                    <input class="form-control" id="prazoProjeto" type="date">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label" for="metaCpk">Cpk mínimo</label>
+                                    <input class="form-control" id="metaCpk" type="number" step="0.01" min="0" placeholder="Padrão 1,33">
+                                </div>
+                                <div class="col-md-3">
+                                    <label class="form-label" for="metaTryout">Rendimento alvo do tryout (%)</label>
+                                    <input class="form-control" id="metaTryout" type="number" min="0" max="100" step="0.01">
                                 </div>
                                 <div class="col-md-3">
                                     <label class="form-label" for="desenhoDate">Data do Desenho</label>
@@ -3011,84 +3026,6 @@
         </div>
     </div>
 
-    <!-- Modal Gerenciamento de Usuários (APENAS ADMIN) -->
-    <div class="modal fade" id="usuariosModal" tabindex="-1" aria-labelledby="usuariosModalLabel" aria-hidden="true">
-        <div class="modal-dialog modal-lg">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title"><i class="fas fa-users-cog me-2"></i>Gerenciar Usuários</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="mb-3">
-                        <button class="btn btn-success" onclick="abrirModalNovoUsuario()">
-                            <i class="fas fa-user-plus me-2"></i>Novo Usuário
-                        </button>
-                    </div>
-                    <div class="table-responsive">
-                        <table class="table table-striped" id="usuariosTable">
-                            <thead>
-                                <tr>
-                                    <th>Usuário</th>
-                                    <th>Nome</th>
-                                    <th>Nível</th>
-                                    <th>Data Criação</th>
-                                    <th width="150">Ações</th>
-                                </tr>
-                            </thead>
-                            <tbody id="usuariosTableBody">
-                                <!-- Será preenchido via JavaScript -->
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Fechar</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Modal Novo/Editar Usuário -->
-    <div class="modal fade" id="usuarioFormModal" tabindex="-1" aria-labelledby="usuarioFormModalLabel" aria-hidden="true">
-        <div class="modal-dialog">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" id="usuarioFormModalLabel"><i class="fas fa-user-edit me-2"></i>Novo Usuário</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <input type="hidden" id="usuarioEditId">
-                    <div class="mb-3">
-                        <label class="form-label">Usuário (login)</label>
-                        <input type="text" class="form-control" id="usuarioLogin" maxlength="50">
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Nome Completo</label>
-                        <input type="text" class="form-control" id="usuarioNome">
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Senha</label>
-                        <input type="password" class="form-control" id="usuarioSenha">
-                        <small class="text-muted" id="senhaHint">Mínimo 6 caracteres</small>
-                    </div>
-                    <div class="mb-3">
-                        <label class="form-label">Nível de Acesso</label>
-                        <select class="form-select" id="usuarioNivel">
-                            <option value="admin">Administrador</option>
-                            <option value="usuario" selected>Usuário Padrão</option>
-                            <option value="visitante">Visitante (Apenas visualização)</option>
-                        </select>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
-                    <button type="button" class="btn btn-primary" onclick="salvarUsuario()">Salvar Usuário</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
     <!-- RODAPÉ -->
     <footer>
         <div class="container">
@@ -3130,22 +3067,22 @@
 
 <!-- Bootstrap JS e dependências -->
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
-<script src="js/anvi-api-core.js?v=20260615-1245"></script>
-<script src="js/anvi-operations.js?v=20260615-1245"></script>
+<script src="js/anvi-api-core.js?v=1.1.0"></script>
+<script src="js/anvi-operations.js?v=1.1.0"></script>
 <!-- SCRIPT PRINCIPAL - COM SUPORTE A MULTIUSUÁRIO E MYSQL -->
-<script src="assets/js/anvi-auth-users.js"></script>
+<script src="assets/js/anvi-auth-users.js?v=20261230"></script>
 <script src="assets/js/anvi-drawings.js"></script>
 <script src="assets/js/anvi-utils.js"></script>
 <script src="assets/js/anvi-ui-helpers.js"></script>
 <script src="assets/js/anvi-calculations.js"></script>
-<script src="assets/js/anvi-data-io.js"></script>
+<script src="assets/js/anvi-data-io.js?v=1.1.0"></script>
 <script src="assets/js/anvi-report.js"></script>
 <script src="assets/js/anvi-tax-classification.js"></script>
 <script src="assets/js/anvi-table-ui.js"></script>
-<script src="assets/js/anvi-project-link.js"></script>
-<script src="assets/js/anvi-new-form.js"></script>
-<script src="assets/js/anvi-page.js"></script>
-<script src="assets/js/anvi-workflow.js"></script>
+<script src="assets/js/anvi-project-link.js?v=1.1.0"></script>
+<script src="assets/js/anvi-new-form.js?v=1.1.0"></script>
+<script src="assets/js/anvi-page.js?v=20261230"></script>
+<script src="assets/js/anvi-workflow.js?v=1.1.0"></script>
 
     <script src="chat-widget.js"></script>
 <script src="assets/js/cookie-notice.js" defer></script>

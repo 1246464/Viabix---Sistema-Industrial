@@ -4,6 +4,20 @@
 
 // Variável global para armazenar dados do vínculo
 let vinculoAtual = null;
+let versaoVinculo = 0;
+
+function limparVinculoAnvi() {
+    versaoVinculo++;
+    vinculoAtual = null;
+    for (const id of ['btnCriarProjeto', 'btnVerProjeto', 'badgeVinculo']) {
+        document.getElementById(id).style.display = 'none';
+    }
+    esconderResumoProjetoVinculado();
+}
+
+for (const id of ['anviNumber','revisaoANVI']) {
+    document.getElementById(id)?.addEventListener('input', limparVinculoAnvi);
+}
 
 function esconderResumoProjetoVinculado() {
 const card = document.getElementById('linkedProjectCard');
@@ -42,7 +56,7 @@ if (!card || !title || !meta || !progress || !progressText) {
     return;
 }
 
-const progresso = Math.max(0, Math.min(100, parseInt(projeto.progresso, 10) || 0));
+const progresso = Math.max(0, Math.min(100, Number(projeto.progresso) || 0));
 title.textContent = `Projeto #${projeto.id}: ${textoSeguroProjeto(projeto.nome, 'Sem nome')}`;
 meta.innerHTML = '';
 
@@ -73,16 +87,11 @@ async function verificarVinculoComProjeto() {
 const anviNumber = document.getElementById('anviNumber').value;
 const revisaoANVI = document.getElementById('revisaoANVI').value;
 
-if (!anviNumber || !revisaoANVI) {
-    // Ocultar botões se não há ANVI carregada
-    document.getElementById('btnCriarProjeto').style.display = 'none';
-    document.getElementById('btnVerProjeto').style.display = 'none';
-    document.getElementById('badgeVinculo').style.display = 'none';
-    esconderResumoProjetoVinculado();
-    return;
-}
-
-const anviId = `${anviNumber}_${revisaoANVI}`;
+limparVinculoAnvi();
+const version = versaoVinculo;
+if (!anviNumber || !revisaoANVI) return;
+const anviId = anviAtual.id && anviAtual.numero === anviNumber && anviAtual.revisao === revisaoANVI
+    ? anviAtual.id : `${anviNumber}_${revisaoANVI}`;
 
 try {
     const response = await fetch(`api/verificar_vinculo.php?anvi_id=${encodeURIComponent(anviId)}`, {
@@ -90,11 +99,15 @@ try {
     });
     
     if (!response.ok) {
-        esconderResumoProjetoVinculado();
+        if (version === versaoVinculo) esconderResumoProjetoVinculado();
         return;
     }
     
-    vinculoAtual = await response.json();
+    const link = await response.json();
+    if (version !== versaoVinculo) return;
+    vinculoAtual = link;
+    document.getElementById('linkedProjectCompare').href =
+        'dashboard_viabilidade.html?anvi_id=' + encodeURIComponent(link.anvi.id);
     
     if (vinculoAtual.tem_vinculo && vinculoAtual.projeto) {
         // ANVI está vinculada a um projeto
@@ -111,7 +124,7 @@ try {
         esconderResumoProjetoVinculado();
     }
 } catch (e) {
-    esconderResumoProjetoVinculado();
+    if (version === versaoVinculo) esconderResumoProjetoVinculado();
 }
 }
 
@@ -133,12 +146,9 @@ try {
     const formData = new FormData();
     formData.append('action', 'getLeaders');
 
-    const response = await fetch('Controle_de_projetos/api_mysql.php', {
-        method: 'POST',
-        credentials: 'include',
-        body: formData
+    const data = await window.ViabixApiCore.request('Controle_de_projetos/api_mysql.php', {
+        method: 'POST', body: formData
     });
-    const data = await response.json();
     if (data.success && Array.isArray(data.data)) {
         data.data.forEach(lider => {
             lideresHtml += `<option value="${lider.id}">${lider.name}</option>`;
@@ -201,7 +211,7 @@ const modalHtml = `
                         
                         <div class="alert alert-success">
                             <i class="fas fa-dollar-sign me-2"></i>
-                            O orçamento do projeto será automaticamente preenchido com o valor final da ANVI.
+                            O painel de viabilidade compara esta revisão com o realizado informado no projeto.
                         </div>
                     </form>
                 </div>
@@ -227,6 +237,7 @@ if (modalExistente) {
 // Adicionar modal ao body
 document.body.insertAdjacentHTML('beforeend', modalHtml);
 
+document.getElementById('dataFimProjeto').value = document.getElementById('prazoProjeto')?.value || '';
 // Mostrar modal
 const modal = new bootstrap.Modal(document.getElementById('modalCriarProjeto'));
 modal.show();
@@ -236,7 +247,8 @@ modal.show();
 async function criarProjetoDaANVI() {
 const anviNumber = document.getElementById('anviNumber').value;
 const revisaoANVI = document.getElementById('revisaoANVI').value;
-const anviId = `${anviNumber}_${revisaoANVI}`;
+const aberta = anviAtual.numero === anviNumber && anviAtual.revisao === revisaoANVI;
+const anviId = (aberta && anviAtual.id) || vinculoAtual?.anvi?.id || `${anviNumber}_${revisaoANVI}`;
 
 const nomeProjeto = document.getElementById('nomeProjeto').value.trim();
 const descricaoProjeto = document.getElementById('descricaoProjeto').value.trim();
@@ -250,7 +262,7 @@ if (!nomeProjeto) {
 }
 
 try {
-    const response = await fetch('api/criar_projeto_de_anvi.php', {
+    const result = await window.ViabixApiCore.request('api/criar_projeto_de_anvi.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
@@ -264,9 +276,7 @@ try {
         })
     });
     
-    const result = await response.json();
-    
-    if (response.ok && result.sucesso) {
+    if (result._ok && result.sucesso) {
         // Fechar modal
         const modal = bootstrap.Modal.getInstance(document.getElementById('modalCriarProjeto'));
         modal.hide();
@@ -281,10 +291,10 @@ try {
         if (confirm('Projeto criado com sucesso! Deseja abrir o projeto agora?')) {
             window.open(`Controle_de_projetos/index.php?projeto_id=${result.projeto_id}`, '_blank');
         }
-    } else if (response.status === 409) {
+    } else if (result._httpStatus === 409) {
         alert(result.erro || 'Esta ANVI já está vinculada a outro projeto.');
     } else {
-        alert(result.erro || 'Erro ao criar projeto.');
+        alert(result.erro || result.message || 'Erro ao criar projeto.');
     }
 } catch (e) {
     console.error('Erro ao criar projeto:', e);

@@ -18,14 +18,16 @@ function formatTime(date) {
 
 function updateAnviSummary(saved = false) {
     const status = document.getElementById('statusAprovacao')?.value || 'Em andamento';
-    const margem = parseFloat(document.getElementById('calcMargemContribuicao')?.textContent) || 0;
-    const custoTotal = parseFloat(document.getElementById('totalCustosFixosDisplay')?.value) || 0;
-    const preco = parseFloat(document.getElementById('calcPrecoBase')?.textContent) || 0;
-
+    const resumo = resumoManualAnvi;
+    const custo = resumo ? resumo.custos?.custo_total_mensal
+        : textNumberById('resumoCustoUnitario') * Number(document.getElementById('monthlyVolume').value);
+    const lucro = resumo ? resumo.receitas?.lucro_liquido_mensal : textNumberById('dreLucroLiquido');
+    const preco = resumo ? resumo.receitas?.preco_sugerido : textNumberById('precoSugeridoDestaque');
+    const mostrar = valor => valor == null ? '—' : Number(valor).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
     document.getElementById('anviResumoStatus').textContent = status.replace(/-/g, ' ');
-    document.getElementById('anviResumoMargem').textContent = margem.toFixed(2);
-    document.getElementById('anviResumoCustoTotal').textContent = custoTotal.toFixed(2);
-    document.getElementById('anviResumoPreco').textContent = preco.toFixed(2);
+    document.getElementById('anviResumoMargem').textContent = mostrar(lucro);
+    document.getElementById('anviResumoCustoTotal').textContent = mostrar(custo);
+    document.getElementById('anviResumoPreco').textContent = mostrar(preco);
 
     if (saved) {
         anviSavedTimestamp = new Date();
@@ -129,6 +131,11 @@ function carregarDemoComercialANVI() {
         return;
     }
 
+    if (anviAtual.id) desbloquearANVI(anviAtual.id);
+    limparFichaAnvi();
+    anviAtual.id = null;
+    anviAtual.numero = null;
+    anviAtual.revisao = null;
     const today = new Date().toISOString().split('T')[0];
     const currentYear = new Date().getFullYear();
 

@@ -37,6 +37,7 @@ if (!function_exists('viabixGenerateJwt')) {
         $now = time();
         $payload = json_encode([
             'iat' => $now,
+            'mfa_version' => $_SESSION['mfa_version'] ?? '',
             'exp' => $now + $expiresIn,
             'user_id' => $userId,
             'tenant_id' => $tenantId,
@@ -147,67 +148,3 @@ if (!function_exists('viabixValidateJwtFromRequest')) {
         return viabixValidateJwt($token);
     }
 }
-
-/**
- * Valida autenticação com fallback:
- * 1. Primeiro tenta sessão PHP ($_SESSION)
- * 2. Depois tenta JWT (Authorization, Cookie, etc)
- * 
- * Retorna os dados do usuário ou null se não autenticado
- */
-if (!function_exists('viabixGetAuthenticatedUser')) {
-    function viabixGetAuthenticatedUser() {
-        // Tenta sessão PHP primeiro
-        if (session_status() === PHP_SESSION_NONE) {
-            session_name(SESSION_NAME);
-            session_start();
-        }
-
-        if (isset($_SESSION['user_id'])) {
-            return [
-                'id' => $_SESSION['user_id'],
-                'login' => $_SESSION['user_login'] ?? null,
-                'nome' => $_SESSION['user_nome'] ?? null,
-                'nivel' => $_SESSION['user_level'] ?? null,
-                'tenant_id' => $_SESSION['tenant_id'] ?? null,
-                'source' => 'session'
-            ];
-        }
-
-        // Fallback para JWT
-        $jwtPayload = viabixValidateJwtFromRequest();
-        if ($jwtPayload && isset($jwtPayload['user_id'])) {
-            global $pdo;
-
-            $select = 'id, login, nome, nivel, ativo';
-            if (viabixHasColumn('usuarios', 'tenant_id')) {
-                $select .= ', tenant_id';
-            }
-
-            $params = [$jwtPayload['user_id']];
-            $sql = 'SELECT ' . $select . ' FROM usuarios WHERE id = ?';
-            if (viabixHasColumn('usuarios', 'tenant_id') && !empty($jwtPayload['tenant_id'])) {
-                $sql .= ' AND tenant_id = ?';
-                $params[] = $jwtPayload['tenant_id'];
-            }
-
-            $stmt = $pdo->prepare($sql . ' LIMIT 1');
-            $stmt->execute($params);
-            $user = $stmt->fetch();
-            
-            if ($user && (int) ($user['ativo'] ?? 1) === 1) {
-                return [
-                    'id' => $jwtPayload['user_id'],
-                    'login' => $user['login'] ?? null,
-                    'nome' => $user['nome'] ?? null,
-                    'nivel' => $user['nivel'] ?? null,
-                    'tenant_id' => $jwtPayload['tenant_id'] ?? ($user['tenant_id'] ?? null),
-                    'source' => 'jwt'
-                ];
-            }
-        }
-
-        return null;
-    }
-}
-

@@ -1,86 +1,31 @@
 package com.viabix.app.data.api
 
-import android.content.Context
-import com.viabix.app.BuildConfig
 import com.google.gson.JsonObject
 import com.viabix.app.presentation.screens.home.DashboardStatsResponse
 import com.viabix.app.presentation.screens.viabilidade.DashboardViabilidadeResponse
-import com.viabix.app.utils.TokenManager
-import okhttp3.Interceptor
-import okhttp3.OkHttpClient
-import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Response
-import retrofit2.Retrofit
-import retrofit2.converter.gson.GsonConverterFactory
-import retrofit2.http.Body
-import retrofit2.http.Field
-import retrofit2.http.FormUrlEncoded
-import retrofit2.http.GET
-import retrofit2.http.HTTP
-import retrofit2.http.POST
-import retrofit2.http.Query
-import java.util.concurrent.TimeUnit
-
-object RetrofitClient {
-    private lateinit var retrofit: Retrofit
-    private lateinit var tokenManager: TokenManager
-
-    fun initialize(context: Context) {
-        tokenManager = TokenManager(context.applicationContext)
-
-        val authInterceptor = Interceptor { chain ->
-            val originalRequest = chain.request()
-            val token = if (originalRequest.url.encodedPath.endsWith("/api/login.php")) {
-                null
-            } else {
-                tokenManager.getTokenSync()
-            }
-
-            val request = if (token.isNullOrBlank()) {
-                originalRequest
-            } else {
-                originalRequest.newBuilder()
-                    .header("Authorization", "Bearer $token")
-                    .header("Accept", "application/json")
-                    .build()
-            }
-            chain.proceed(request)
-        }
-
-        val loggingInterceptor = HttpLoggingInterceptor().apply {
-            level = if (BuildConfig.DEBUG) {
-                HttpLoggingInterceptor.Level.BASIC
-            } else {
-                HttpLoggingInterceptor.Level.NONE
-            }
-            redactHeader("Authorization")
-        }
-
-        val client = OkHttpClient.Builder()
-            .addInterceptor(authInterceptor)
-            .addInterceptor(loggingInterceptor)
-            .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
-            .build()
-
-        retrofit = Retrofit.Builder()
-            .baseUrl(BuildConfig.API_BASE_URL)
-            .client(client)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
-    }
-
-    fun getApiService(): ViabixApiService = retrofit.create(ViabixApiService::class.java)
-}
+import retrofit2.http.*
 
 interface ViabixApiService {
     @FormUrlEncoded
     @POST("api/login.php")
     suspend fun login(
         @Field("email") login: String,
-        @Field("password") password: String
+        @Field("password") password: String,
+        @Field("codigo") codigo: String = ""
     ): Response<LoginResponse>
+
+    @GET("api/usuarios.php?equipe=1")
+    suspend fun team(): Response<TeamResponse>
+
+    @POST("api/usuarios.php")
+    suspend fun createMember(@Body member: TeamEdit): Response<OperationResponse>
+
+    @PUT("api/usuarios.php")
+    suspend fun updateMember(@Body member: TeamEdit): Response<OperationResponse>
+
+    @PATCH("api/usuarios.php")
+    suspend fun changeStatus(@Body status: TeamStatus): Response<OperationResponse>
 
     @GET("api/estatisticas.php")
     suspend fun getDashboardStats(): Response<DashboardStatsResponse>

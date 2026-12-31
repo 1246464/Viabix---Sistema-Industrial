@@ -264,19 +264,27 @@ function saveProjectToMySQL(projectData) {
     });
     
     setProjectSaveStatus('saving', 'Salvando...');
+    // Os demais meses são recuperados pelo servidor dentro da transação.
+    const { historicoMensal, realizadoSemCompetencia, ...payload } = projectData;
     return new Promise((resolve, reject) => {
         $.ajax({
             url: 'api_mysql.php',
             type: 'POST',
             data: {
                 action: 'saveProject',
-                project: JSON.stringify(projectData)
+                project: JSON.stringify(payload)
             },
             dataType: 'json',
             success: function(response) {
-                console.log('>>> Resposta do MySQL:', response);
                 if (response.success) {
-                    console.log('✓ MySQL confirmou salvamento');
+                    if (response.historicoMensal != null) {
+                        projectData.historicoMensal = response.historicoMensal;
+                        projectData.realizado = response.realizado;
+                        projectData.realizadoSemCompetencia = response.realizadoSemCompetencia;
+                        delete projectData.atribuirCompetencia;
+                    }
+                    if (response.updated_at) projectData.updated_at = response.updated_at;
+                    if (response.projectVersion != null) projectData.projectVersion = response.projectVersion;
                     setProjectSaveStatus('saved', 'Salvo');
                     resolve(response);
                 } else {

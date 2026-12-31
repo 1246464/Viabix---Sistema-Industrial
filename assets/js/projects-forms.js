@@ -1,6 +1,8 @@
 ﻿// FUNÇÕES DE FORMULÁRIO DE PROJETO (modificadas para salvar no MySQL)
 // ==============================================
+let editingProjectSnapshot = null;
 let projectAnviSuggestionTimer = null;
+let projectSuggestionVersion = 0;
 let projectAnviSuggestionMap = new Map();
 
 function renderProjectAnviSuggestions(lista) {
@@ -11,7 +13,7 @@ function renderProjectAnviSuggestions(lista) {
     datalist.innerHTML = '';
 
     (Array.isArray(lista) ? lista : []).forEach(item => {
-        const value = item.numero || item.id;
+        const value = item.nome || item.id;
         if (!value) return;
 
         const option = document.createElement('option');
@@ -27,10 +29,12 @@ function renderProjectAnviSuggestions(lista) {
 
 function buscarProjectAnviSuggestions(termo = '') {
     const projectId = currentEditingProjectId || '';
+    if (projectAnviSuggestionMap.has(termo)) return;
+    const version = ++projectSuggestionVersion;
     fetch(`../api/anvis_sugestoes.php?q=${encodeURIComponent(termo)}&limit=20&available_for_project=1&project_id=${encodeURIComponent(projectId)}`)
         .then(response => response.ok ? response.json() : null)
         .then(data => {
-            if (data?.success) {
+            if (version === projectSuggestionVersion && data?.success) {
                 renderProjectAnviSuggestions(data.data || []);
                 syncSelectedProjectAnvi();
             }
@@ -51,6 +55,49 @@ function syncSelectedProjectAnvi() {
     }
 }
 
+function prepararHistoricoMensal(project) {
+    const history = project?.historicoMensal || {};
+    const months = Object.keys(history).sort().reverse();
+    const legacy = project?.realizadoSemCompetencia;
+    const select = document.getElementById('savedMonths');
+    const date = document.getElementById('real_competencia');
+    const hint = document.getElementById('measurementHint');
+    const fields = Array.from(document.querySelectorAll('#projectActuals input[type="number"]'));
+    const label = month => month.slice(5) + '/' + month.slice(0, 4);
+    select.replaceChildren(new Option('Novo mês', ''));
+    for (const key of months) select.add(new Option(label(key), key));
+    if (legacy) select.add(new Option('Medição anterior sem mês', 'legacy'));
+    let active = '';
+    let dirty = false;
+    function choose(key, initial = false) {
+        if (!initial && key === active) return;
+        const newMonth = key && key !== 'legacy' && !history[key];
+        const retain = !initial && newMonth && !history[active];
+        const assigning = retain && (active === 'legacy' || date.dataset.assignLegacy === '1');
+        if (!retain && dirty && !confirm('Descartar as alterações ainda não salvas desta medição?')) {
+            select.value = history[active] || active === 'legacy' ? active : '';
+            date.value = active === 'legacy' ? '' : active;
+            return;
+        }
+        if (!retain) {
+            const entry = key === 'legacy' ? legacy : history[key];
+            for (const field of fields) field.value = entry?.[field.dataset.real] ?? '';
+            dirty = false;
+        }
+        date.dataset.assignLegacy = assigning ? '1' : '0';
+        active = key;
+        date.value = key === 'legacy' ? '' : key;
+        select.value = history[key] || key === 'legacy' ? key : '';
+        hint.textContent = key === 'legacy' ? 'Escolha o mês a que estes valores pertencem.'
+            : history[key] ? 'Editando ' + label(key) + '. Os outros meses serão mantidos.'
+            : 'Nova medição. O investimento é o saldo acumulado até o fim do mês.';
+    }
+    for (const field of fields) field.oninput = () => { dirty = true; };
+    date.onchange = () => choose(date.value);
+    select.onchange = () => choose(select.value);
+    choose(months[0] || (legacy ? 'legacy' : ''), true);
+}
+
 function showProjectForm(editId = null) {
     closeAllModals();
     document.getElementById('projectForm').style.display = 'block';
@@ -58,6 +105,13 @@ function showProjectForm(editId = null) {
     document.getElementById('chartsSection').style.display = 'none';
     
     currentEditingProjectId = editId;
+    const original = projects.find(p => p.id === editId);
+    clearTimeout(projectAnviSuggestionTimer);
+    projectAnviSuggestionMap.clear();
+    verificarVinculoComANVI(null);
+    buscarProjectAnviSuggestions();
+    prepararHistoricoMensal(original);
+    editingProjectSnapshot = original ? { ...original } : null;
     document.getElementById('formTitle').textContent = editId ? 'Editar Projeto' : 'Novo Projeto';
     
     if (editId) {
@@ -68,8 +122,10 @@ function showProjectForm(editId = null) {
             document.getElementById('segmento').value = p.segmento || '';
             document.getElementById('projectLeader').value = p.leaderId || '';
             document.getElementById('codigo').value = p.codigo || '';
-            document.getElementById('anviNumber').value = p.anviNumber || '';
-            document.getElementById('anviNumber').dataset.lockedValue = p.anviNumber || '';
+            const revision = p.anviRevision || p.sourceContext?.anviRevision;
+            const label = revision ? `${p.anviNumber} Rev. ${revision}` : p.anviNumber || '';
+            document.getElementById('anviNumber').value = label;
+            document.getElementById('anviNumber').dataset.lockedValue = label;
             document.getElementById('anviId').value = p.anviId || p.sourceContext?.anviId || '';
             document.getElementById('modelo').value = p.modelo || '';
             document.getElementById('processo').value = p.processo || '';
@@ -92,8 +148,8 @@ function showProjectForm(editId = null) {
             document.getElementById('tryoutNumber').value = p.tasks?.tryout?.number || '';
             document.getElementById('entregaNumber').value = p.tasks?.entrega?.number || '';
             
-            document.getElementById('tryoutQuantidadeEntrada').value = p.tasks?.tryout?.quantidadeEntrada || '';
-            document.getElementById('tryoutQuantidadeSaida').value = p.tasks?.tryout?.quantidadeSaida || '';
+            document.getElementById('tryoutQuantidadeEntrada').value = p.tasks?.tryout?.quantidadeEntrada ?? '';
+            document.getElementById('tryoutQuantidadeSaida').value = p.tasks?.tryout?.quantidadeSaida ?? '';
             
             document.getElementById('tryoutCorte').value = p.tasks?.tryout?.resources?.corte || '';
             document.getElementById('tryoutLapidacao').value = p.tasks?.tryout?.resources?.lapidacao || '';
@@ -129,6 +185,7 @@ function showProjectForm(editId = null) {
     } else {
         clearProjectForm();
         renderProjectLinkedAnvi(null);
+        document.getElementById('anviNumber').dataset.lockedValue = '';
         
         const container = document.getElementById('capabilityCharacteristics');
         if (container) {
@@ -141,27 +198,6 @@ function showProjectForm(editId = null) {
     
     document.getElementById('projectForm').scrollTop = 0;
     updateCapabilityProjectInfo();
-}
-
-function clearProjectForm() {
-    // Limpar todos os campos do formulário de projeto
-    const fields = [
-        'cliente', 'projectName', 'segmento', 'projectLeader', 'codigo', 
-        'anviNumber', 'anviId', 'modelo', 'processo', 'fase', 'observacoes',
-        'projectStatusSelect'
-    ];
-    fields.forEach(field => {
-        const el = document.getElementById(field);
-        if (el) el.value = '';
-    });
-    const anviInput = document.getElementById('anviNumber');
-    if (anviInput) anviInput.dataset.lockedValue = '';
-    
-    // Limpar datas das tarefas
-    const taskKeys = ['kom', 'ferramental', 'cadBomFt', 'tryout', 'entrega', 'psw', 'handover'];
-    taskKeys.forEach(taskKey => {
-        fillTaskDates(taskKey, null);
-    });
 }
 
 function updateAllTaskStatusesDisplay(projectStatus) {
@@ -200,8 +236,8 @@ function fillTaskDates(taskKey, taskData) {
         }
         
         if (taskKey === 'tryout') {
-            document.getElementById('tryoutQuantidadeEntrada').value = taskData.quantidadeEntrada || '';
-            document.getElementById('tryoutQuantidadeSaida').value = taskData.quantidadeSaida || '';
+            document.getElementById('tryoutQuantidadeEntrada').value = taskData.quantidadeEntrada ?? '';
+            document.getElementById('tryoutQuantidadeSaida').value = taskData.quantidadeSaida ?? '';
         }
     } else {
         document.getElementById(`${taskKey}Planned`).value = '';
@@ -243,10 +279,26 @@ function saveProject() {
     const segmento = document.getElementById('segmento').value;
     const leaderId = document.getElementById('projectLeader').value;
     const codigo = document.getElementById('codigo').value.trim();
-    const anviNumber = document.getElementById('anviNumber').value.trim();
+    const label = document.getElementById('anviNumber').value.trim();
     syncSelectedProjectAnvi();
     const selectedAnviId = document.getElementById('anviId').value.trim();
-    const selectedAnvi = selectedAnviId ? projectAnviSuggestionMap.get(anviNumber) : null;
+    const selectedAnvi = projectAnviSuggestionMap.get(label);
+    if (label && !selectedAnviId && (label.includes(' Rev. ') || editingProjectSnapshot?.anviId)) {
+        return alert('Escolha a ANVI e sua revisão na lista ou limpe o campo para desvincular.');
+    }
+    const anviNumber = selectedAnviId ? selectedAnvi?.numero || editingProjectSnapshot?.anviNumber : label;
+    const revision = selectedAnviId ? selectedAnvi?.revisao || editingProjectSnapshot?.anviRevision : null;
+    const realizado = {};
+    for (const input of document.querySelectorAll('#projectActuals input')) {
+        if (!input.reportValidity()) return;
+        const field = input.dataset.real;
+        realizado[field] = field === 'competencia' ? input.value : input.value === '' ? null : input.valueAsNumber;
+    }
+    const hasMeasurement = Object.keys(realizado).some(k => k !== 'competencia' && realizado[k] != null);
+    if (!realizado.competencia && hasMeasurement && document.getElementById('savedMonths').value !== 'legacy') {
+        return alert('Informe o mês de referência da medição.');
+    }
+    if (realizado.competencia && !hasMeasurement) return alert('Informe pelo menos um valor do mês.');
     const modelo = document.getElementById('modelo').value;
     const processo = document.getElementById('processo').value;
     const fase = document.getElementById('fase').value;
@@ -281,9 +333,9 @@ function saveProject() {
             (document.getElementById(`${taskKey}Number`) ? document.getElementById(`${taskKey}Number`).value : '') : undefined;
         
         const quantidadeEntrada = (taskKey === 'tryout') ? 
-            (document.getElementById('tryoutQuantidadeEntrada') ? parseInt(document.getElementById('tryoutQuantidadeEntrada').value) || 0 : 0) : undefined;
+            (document.getElementById('tryoutQuantidadeEntrada') ? document.getElementById('tryoutQuantidadeEntrada').valueAsNumber : 0) : undefined;
         const quantidadeSaida = (taskKey === 'tryout') ? 
-            (document.getElementById('tryoutQuantidadeSaida') ? parseInt(document.getElementById('tryoutQuantidadeSaida').value) || 0 : 0) : undefined;
+            (document.getElementById('tryoutQuantidadeSaida') ? document.getElementById('tryoutQuantidadeSaida').valueAsNumber : 0) : undefined;
         
         let resources = undefined;
         if (taskKey === 'tryout') {
@@ -316,8 +368,8 @@ function saveProject() {
             executed: executed || null,
             duration: duration,
             number: number || null,
-            quantidadeEntrada: quantidadeEntrada || null,
-            quantidadeSaida: quantidadeSaida || null,
+            quantidadeEntrada: quantidadeEntrada ?? null,
+            quantidadeSaida: quantidadeSaida ?? null,
             resources: resources,
             history: currentEditingProjectId ? 
                 (projects.find(p => p.id === currentEditingProjectId)?.tasks?.[taskKey]?.history || []) : []
@@ -330,6 +382,7 @@ function saveProject() {
 
     const leader = leaders.find(l => l.id == leaderId);
     const projectData = {
+        ...(currentEditingProjectId ? editingProjectSnapshot : {}),
         cliente, 
         projectName, 
         segmento, 
@@ -337,12 +390,15 @@ function saveProject() {
         codigo, 
         anviNumber,
         anviId: selectedAnviId || null,
-        anviRevision: selectedAnvi?.revisao || null,
+        anviRevision: revision,
+        realizado,
+        atribuirCompetencia: document.getElementById('real_competencia').dataset.assignLegacy === '1',
         sourceContext: selectedAnviId ? {
+            ...(selectedAnviId === editingProjectSnapshot?.anviId ? editingProjectSnapshot.sourceContext : {}),
             source: 'anvi',
             anviId: selectedAnviId,
             anviNumber,
-            anviRevision: selectedAnvi?.revisao || ''
+            anviRevision: revision
         } : {
             source: 'manual',
             anviNumber
@@ -373,12 +429,13 @@ function saveProject() {
         // Salvar no MySQL
         saveProjectToMySQL(projectData).then(response => {
             // Atualizar array local
-            const idx = projects.findIndex(p => p.id === currentEditingProjectId);
+            const idx = projects.findIndex(p => p.id === projectData.id);
             if (idx >= 0) {
                 projects[idx] = { ...projects[idx], ...projectData };
             }
             
             saveToLocalStorage();
+            verificarVinculoComANVI(null);
             clearProjectForm();
             updateProjectsTable();
             updateSummary();
@@ -404,6 +461,7 @@ function saveProject() {
             projects.push(newProject);
             
             saveToLocalStorage();
+            verificarVinculoComANVI(null);
             clearProjectForm();
             updateProjectsTable();
             updateSummary();
@@ -426,7 +484,7 @@ function editProject(id) {
 }
 
 function deleteProject(id) {
-    if (isVisualizador) {
+    if (!isAdmin) {
         alert('Você não tem permissão para excluir projetos.');
         return;
     }
@@ -440,6 +498,7 @@ function deleteProject(id) {
         deleteProjectFromMySQL(id).then(response => {
             projects = projects.filter(p => p.id !== id);
             saveToLocalStorage();
+            verificarVinculoComANVI(null);
             clearProjectForm();
             updateProjectsTable();
             updateSummary();

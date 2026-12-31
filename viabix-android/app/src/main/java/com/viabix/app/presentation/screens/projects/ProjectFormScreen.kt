@@ -1,5 +1,9 @@
 package com.viabix.app.presentation.screens.projects
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.AlertDialog
+import com.viabix.app.presentation.valorMonetario
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -89,6 +93,15 @@ internal val PROJECT_TASK_DEFINITIONS = listOf(
     ProjectTaskDefinition("handover", "Handover", 1)
 )
 
+private val measurementFields = linkedMapOf(
+    "competencia" to "Mês de referência (AAAA-MM)",
+    "volume_real" to "Produção do mês (peças boas)",
+    "custo_real" to "Custo mensal (R$)",
+    "receita_real" to "Receita mensal (R$)",
+    "lucro_liquido_real" to "Lucro líquido mensal (R$)",
+    "investimento_real" to "Investimento acumulado (R$)"
+)
+
 data class ProjectFormUiState(
     val loading: Boolean = false,
     val saving: Boolean = false,
@@ -100,6 +113,10 @@ data class ProjectFormUiState(
     val leaderId: String = "",
     val codigo: String = "",
     val anviNumber: String = "",
+    val revision: String = "",
+    val measurements: Map<String, String> = emptyMap(),
+    val selectedMonth: String? = null,
+    val history: Map<String, Map<String, String>> = emptyMap(),
     val modelo: String = "",
     val processo: String = "",
     val fase: String = "",
@@ -157,6 +174,8 @@ class ProjectFormViewModel @Inject constructor(
                 val project = projectBody?.data
                 if (projectResponse.isSuccessful && projectBody?.success == true && project != null) {
                     source = project.deepCopy()
+                    val history = readMonthlyHistory(project)
+                    val last = history.keys.maxOrNull()
                     _state.update {
                         it.copy(
                             loading = false,
@@ -168,6 +187,10 @@ class ProjectFormViewModel @Inject constructor(
                             leaderId = project.text("leaderId"),
                             codigo = project.text("codigo"),
                             anviNumber = project.text("anviNumber"),
+                            revision = project.text("anviRevision"),
+                            history = history,
+                            selectedMonth = last,
+                            measurements = history[last].orEmpty(),
                             modelo = project.text("modelo"),
                             processo = project.text("processo"),
                             fase = project.text("fase"),
@@ -199,7 +222,12 @@ class ProjectFormViewModel @Inject constructor(
     fun updateSegmento(value: String) = change { copy(segmento = value) }
     fun updateLeader(value: String) = change { copy(leaderId = value) }
     fun updateCodigo(value: String) = change { copy(codigo = value) }
-    fun updateAnvi(value: String) = change { copy(anviNumber = value) }
+    fun updateAnvi(value: String) = change { copy(anviNumber = value, revision = "") }
+    fun updateRevision(value: String) = change { copy(revision = value) }
+    fun selectMonth(month: String?) = change {
+        copy(selectedMonth = month, measurements = history[month].orEmpty())
+    }
+    fun updateMeasurement(key: String, value: String) = change { copy(measurements = measurements + (key to value)) }
     fun updateModelo(value: String) = change { copy(modelo = value) }
     fun updateProcesso(value: String) = change { copy(processo = value) }
     fun updateFase(value: String) = change { copy(fase = value) }
@@ -263,6 +291,25 @@ class ProjectFormViewModel @Inject constructor(
             _state.update { it.copy(error = "Cliente, projeto e líder são obrigatórios.") }
             return
         }
+        val month = current.measurements["competencia"].orEmpty().trim()
+        val hasValues = current.measurements.any { (k,v) -> k != "competencia" && v.isNotBlank() }
+        val message = when {
+            current.measurements.any { (key, value) ->
+                key != "competencia" && value.isNotBlank() && if (key == "volume_real") {
+                    value.trim().toLongOrNull()?.let { it < 0 } != false
+                } else value.valorMonetario()?.let { it < 0 && key != "lucro_liquido_real" } != false
+            } -> "Confira os valores do mês e a quantidade inteira de peças."
+            hasValues && month.isBlank() && current.selectedMonth != "" -> "Informe o mês da medição (AAAA-MM)."
+            month.isNotEmpty() && !month.matches(Regex("[1-9][0-9]{3}-(0[1-9]|1[012])")) -> "Use o formato AAAA-MM."
+            month.isNotEmpty() && !hasValues -> "Informe ao menos um valor para o mês."
+            month.isNotEmpty() && current.selectedMonth != month && month in current.history ->
+                "Este mês já existe. Selecione a medição salva para corrigi-la."
+            else -> null
+        }
+        if (message != null) {
+            _state.update { it.copy(error = message) }
+            return
+        }
         projectBlockingError(current)?.let { message ->
             _state.update { it.copy(error = message) }
             return
@@ -301,6 +348,27 @@ fun ProjectFormScreen(
     viewModel: ProjectFormViewModel = hiltViewModel()
 ) {
     val state by viewModel.state.collectAsState()
+    var pendingChange by remember { mutableStateOf(false) }
+    var nextMonth by remember { mutableStateOf<String?>(null) }
+    fun requestMonth(month: String?) {
+        if (month == state.selectedMonth) return
+        if (!state.medicaoAlterada()) viewModel.selectMonth(month)
+        else {
+            nextMonth = month
+            pendingChange = true
+        }
+    }
+    if (pendingChange) AlertDialog(
+        onDismissRequest = { pendingChange = false },
+        title = { Text("Descartar alterações deste mês?") },
+        text = { Text("Volte para salvar o projeto e manter os valores digitados.") },
+        confirmButton = { TextButton(onClick = {
+            pendingChange = false
+            viewModel.selectMonth(nextMonth)
+        }) { Text("Descartar e trocar") } },
+        dismissButton = { TextButton(onClick = { pendingChange = false }) { Text("Voltar") } }
+    )
+    var monthMenuOpen by remember { mutableStateOf(false) }
     var leaderMenuOpen by remember { mutableStateOf(false) }
     var statusMenuOpen by remember { mutableStateOf(false) }
     var expandedTaskKey by remember { mutableStateOf<String?>(null) }
@@ -360,6 +428,31 @@ fun ProjectFormScreen(
                 }
                 ProjectField("Código", state.codigo, viewModel::updateCodigo)
                 ProjectField("Número da ANVI vinculada", state.anviNumber, viewModel::updateAnvi)
+                ProjectField("Revisão da ANVI", state.revision, viewModel::updateRevision)
+                Text("Histórico mensal do projeto", style = MaterialTheme.typography.titleMedium)
+                Text("Salve o projeto antes de mudar de mês. As outras medições serão mantidas.")
+                Box {
+                    OutlinedButton(onClick = { monthMenuOpen = true }) {
+                        Text(state.selectedMonth?.ifEmpty { "Medição sem data" } ?: "Novo mês")
+                    }
+                    DropdownMenu(expanded = monthMenuOpen, onDismissRequest = { monthMenuOpen = false }) {
+                        DropdownMenuItem(text = { Text("Novo mês") }, onClick = {
+                            requestMonth(null)
+                            monthMenuOpen = false
+                        })
+                        state.history.keys.sortedDescending().forEach { month ->
+                            DropdownMenuItem(text = { Text(month.ifEmpty { "Medição sem data" }) }, onClick = {
+                                requestMonth(month)
+                                monthMenuOpen = false
+                            })
+                        }
+                    }
+                }
+                measurementFields.forEach { (key, label) ->
+                    if (key != "competencia" || state.selectedMonth.isNullOrEmpty()) {
+                        ProjectField(label, state.measurements[key].orEmpty(), { viewModel.updateMeasurement(key, it) })
+                    }
+                }
                 ProjectField("Modelo", state.modelo, viewModel::updateModelo)
                 ProjectField("Processo", state.processo, viewModel::updateProcesso)
                 ProjectField("Fase", state.fase, viewModel::updateFase)
@@ -664,6 +757,24 @@ private fun readProjectApqpStates(project: JsonObject): Map<String, Map<String, 
 private fun com.google.gson.JsonElement.primitiveText(): String =
     if (isJsonPrimitive && !isJsonNull) asString else ""
 
+internal fun ProjectFormUiState.medicaoAlterada(): Boolean =
+    measurements != history[selectedMonth].orEmpty()
+
+internal fun readMonthlyHistory(project: JsonObject): Map<String, Map<String, String>> {
+    val history = mutableMapOf<String, Map<String, String>>()
+    fun read(value: com.google.gson.JsonElement?) {
+        val actual = value?.takeIf { it.isJsonObject }?.asJsonObject ?: return
+        val fields = measurementFields.keys.associateWith { actual.text(it) }
+        if (fields.any { (k, v) -> k != "competencia" && v.isNotBlank() }) {
+            history[actual.text("competencia")] = fields
+        }
+    }
+    project.get("historicoMensal")?.takeIf { it.isJsonObject }?.asJsonObject?.entrySet()?.forEach { read(it.value) }
+    read(project.get("realizadoSemCompetencia"))
+    read(project.get("realizado"))
+    return history
+}
+
 internal fun buildProjectPayload(source: JsonObject?, state: ProjectFormUiState): JsonObject {
     val payload = source?.deepCopy() ?: JsonObject()
     val previousAnviNumber = payload.text("anviNumber")
@@ -679,13 +790,28 @@ internal fun buildProjectPayload(source: JsonObject?, state: ProjectFormUiState)
     )
     payload.addProperty("codigo", state.codigo.trim())
     payload.addProperty("anviNumber", state.anviNumber.trim())
-    if (previousAnviNumber != state.anviNumber.trim()) {
+    if (previousAnviNumber != state.anviNumber.trim() || payload.text("anviRevision") != state.revision.trim()) {
         payload.remove("anviId")
         payload.remove("anviRevision")
         payload.add("sourceContext", JsonObject().apply {
             addProperty("source", "manual")
             addProperty("anviNumber", state.anviNumber.trim())
         })
+    }
+    if (state.revision.isNotBlank() && state.anviNumber.isNotBlank()) payload.addProperty("anviRevision", state.revision.trim())
+    // A API mescla apenas o mês selecionado no histórico do banco.
+    payload.remove("historicoMensal")
+    payload.remove("realizadoSemCompetencia")
+    payload.remove("realizado")
+    if (state.measurements.isNotEmpty()) {
+        val actual = JsonObject()
+        state.measurements.forEach { (key, value) ->
+            if (value.isBlank()) actual.add(key, JsonNull.INSTANCE)
+            else if (key == "competencia" || key == "volume_real") actual.addProperty(key, value.trim())
+            else actual.addProperty(key, requireNotNull(value.valorMonetario()).toBigDecimal().setScale(2).toPlainString())
+        }
+        payload.add("realizado", actual)
+        if (state.selectedMonth == "") payload.addProperty("atribuirCompetencia", true)
     }
     payload.addProperty("modelo", state.modelo.trim())
     payload.addProperty("processo", state.processo.trim())

@@ -274,8 +274,8 @@ function updateProjectsTable() {
 
             <!-- AÇÕES -->
             <td class="column-group">
-                <button class="btn btn-primary btn-sm" onclick="editProject(${p.id})"><i class="fas fa-edit"></i></button>
-                <button class="btn btn-danger btn-sm" onclick="deleteProject(${p.id})"><i class="fas fa-trash"></i></button>
+                ${!isVisualizador ? `<button class="btn btn-primary btn-sm" onclick="editProject(${p.id})"><i class="fas fa-edit"></i></button>` : ''}
+                ${isAdmin ? `<button class="btn btn-danger btn-sm" onclick="deleteProject(${p.id})"><i class="fas fa-trash"></i></button>` : ''}
                 <button class="btn btn-chart btn-sm" onclick="showTimeline(${p.id})"><i class="fas fa-calendar-alt"></i> Cronograma</button>
             </td>
         `;
@@ -677,8 +677,7 @@ function calculateTaskStatus(task, projectStatus = null) {
 }
 
 function calculateProjectStatus(project) {
-    const tasks = project.tasks;
-    if (!tasks) return 'Pendente';
+    const tasks = project.tasks || {};
     
     // Se o status foi definido manualmente como Cancelado ou Em Espera
     if (project.manualStatus === 'Cancelado' || project.manualStatus === 'Em Espera') {
@@ -686,7 +685,7 @@ function calculateProjectStatus(project) {
     }
     
     const taskKeys = ['kom', 'ferramental', 'cadBomFt', 'tryout', 'entrega', 'psw', 'handover'];
-    let allCompleted = true;
+    let allCompleted = taskKeys.some(key => tasks[key]);
     let anyInProgress = false;
     let anyDelayed = false;
     let anyNoPrazo = false;

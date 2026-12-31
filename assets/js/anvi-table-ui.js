@@ -1602,8 +1602,8 @@ function atualizarCalculoMaterial(row) {
 
         const isNaoCumulativo = document.getElementById('regimePisCofins')?.value === 'nao-cumulativo';
         
-        const aliquotaPIS = parseFloat(document.getElementById('aliquotaPIS')?.value) || 1.65;
-        const aliquotaCOFINS = parseFloat(document.getElementById('aliquotaCOFINS')?.value) || 7.6;
+        const aliquotaPIS = lerPercentual('aliquotaPIS', 1.65);
+        const aliquotaCOFINS = lerPercentual('aliquotaCOFINS', 7.6);
         
         let credito = 0;
         if (isNaoCumulativo) {

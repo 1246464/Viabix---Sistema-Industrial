@@ -131,6 +131,9 @@ function setupEventListeners() {
     if (anviNumberInput) {
         anviNumberInput.addEventListener('input', (e) => {
             anviNumberInput.dataset.lockedValue = '';
+            projectSuggestionVersion++;
+            syncSelectedProjectAnvi();
+            verificarVinculoComANVI(null);
             clearTimeout(projectAnviSuggestionTimer);
             projectAnviSuggestionTimer = setTimeout(() => {
                 buscarProjectAnviSuggestions(e.target.value.trim());
@@ -460,7 +463,6 @@ function abrirProjetoInicialDaUrl() {
     }
 
     showProjectForm(projectId);
-    verificarVinculoComANVI(projectId);
 
     const form = document.getElementById('projectForm');
     if (form) {
@@ -474,6 +476,7 @@ function abrirProjetoInicialDaUrl() {
 
 // Variável global para armazenar dados do vínculo
 let vinculoANVI = null;
+let linkVersion = 0;
 
 function renderProjectLinkedAnvi(anvi) {
     const panel = document.getElementById('projectLinkedAnviPanel');
@@ -486,6 +489,7 @@ function renderProjectLinkedAnvi(anvi) {
         return;
     }
 
+    document.getElementById('compareAnvi').href = '../dashboard_viabilidade.html?anvi_id=' + encodeURIComponent(anvi.id);
     title.textContent = `ANVI ${anvi.numero || anvi.id}${anvi.revisao ? ' Rev. ' + anvi.revisao : ''}`;
     meta.textContent = [anvi.cliente, anvi.projeto, anvi.produto, anvi.status].filter(Boolean).join(' • ') || 'Sem detalhes adicionais';
     panel.classList.add('visible');
@@ -493,11 +497,11 @@ function renderProjectLinkedAnvi(anvi) {
 
 // Verificar se o projeto selecionado está vinculado a uma ANVI
 async function verificarVinculoComANVI(projetoId) {
-    if (!projetoId) {
-        document.getElementById('btnVerANVI').style.display = 'none';
-        renderProjectLinkedAnvi(null);
-        return;
-    }
+    const version = ++linkVersion;
+    vinculoANVI = null;
+    renderProjectLinkedAnvi(null);
+    document.getElementById('btnVerANVI').style.display = 'none';
+    if (!projetoId) return;
     
     try {
         const response = await fetch(`../api/verificar_vinculo.php?projeto_id=${projetoId}`);
@@ -507,7 +511,9 @@ async function verificarVinculoComANVI(projetoId) {
             return;
         }
         
-        vinculoANVI = await response.json();
+        const link = await response.json();
+        if (version !== linkVersion) return;
+        vinculoANVI = link;
         
         if (vinculoANVI.tem_vinculo && vinculoANVI.anvi) {
             // Projeto está vinculado a uma ANVI
@@ -527,7 +533,7 @@ async function verificarVinculoComANVI(projetoId) {
 // Abrir ANVI vinculada
 function abrirANVIVinculada() {
     if (vinculoANVI && vinculoANVI.anvi) {
-        window.open(`../anvi.html?anvi_id=${vinculoANVI.anvi.id}`, '_blank');
+        window.open(`../anvi.html?anvi_id=${encodeURIComponent(vinculoANVI.anvi.id)}`, '_blank');
     } else {
         alert('Nenhuma ANVI vinculada a este projeto.');
     }

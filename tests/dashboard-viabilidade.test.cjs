@@ -36,6 +36,12 @@ vm.createContext(context);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../assets/js/dashboard-viabilidade.js'), 'utf8'), context);
 const response = data => ({ ok: true, status: 200, json: async () => data });
 (async () => {
+    assert.equal(context.formatarPayback(0), 'Indisponível');
+    assert.equal(context.formatarPayback(13.2), '13,2 meses');
+    context.renderizarComparativoRevisoes({ variacoes: { payback_meses: null } });
+    assert.match(element('comparativoRevisoes').innerHTML, /Indisponível/);
+    context.renderizarComparativoRevisoes({ variacoes: { payback_meses: -2 } });
+    assert.match(element('comparativoRevisoes').innerHTML, /-2 meses/);
     const portfolio = [{ numero: 'ANVI-1', score: 0, eficiencia: 0, payback: 0, risco: 100, margem: 0 }];
     context.renderizarGraficosPortfolio(portfolio, { score: 0, execucao: 0, prazo: 0, riscoScore: 0 });
     context.renderizarGraficosPortfolio(portfolio, { score: 100, execucao: 90, prazo: 80, riscoScore: 70 });

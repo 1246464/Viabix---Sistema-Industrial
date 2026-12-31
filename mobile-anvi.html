@@ -404,6 +404,7 @@
         return token;
     }
 
+    let sessionCsrf;
     async function fetchJson(url, options = {}) {
         const token = obterToken();
         const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
@@ -411,6 +412,7 @@
             headers['Authorization'] = `Bearer ${token}`;
         }
 
+        if (sessionCsrf && options.method === 'POST') headers['X-CSRF-Token'] = sessionCsrf;
         const response = await fetch(url, { ...options, headers, credentials: 'include' });
         const text = await response.text();
         let data;
@@ -431,13 +433,8 @@
     async function verificarSessao() {
         console.log('[MOBILE-ANVI] Verificando sessão...');
         try {
-            const token = obterToken();
-            if (!token) {
-                mostrarErro('Não encontramos token de autenticação. Verifique se o app passou o token corretamente.');
-                return null;
-            }
-
             const data = await fetchJson('api/check_session.php');
+            sessionCsrf = data.csrf_token;
             if (!data.logado) {
                 mostrarErro('Não autenticado. Faça login novamente.');
                 return null;
@@ -558,11 +555,17 @@
     async function carregarANVIs() {
         setLoading(true, 'Carregando lista de ANVIs...');
         try {
-            const data = await fetchJson('api/anvi.php?page=1&limit=200');
-            return getAnvisArray(data);
+            const registros = new Map();
+            for (let page = 1; ; page++) {
+                const data = await fetchJson('api/anvi.php?limit=100&page=' + page);
+                if (!Array.isArray(data) && !Array.isArray(data?.data)) throw new Error('Lista inválida.');
+                for (const item of getAnvisArray(data)) registros.set(item.id, item);
+                if (page >= (data.total_pages || 1)) break;
+            }
+            return [...registros.values()];
         } catch (error) {
             mostrarErro(error.message);
-            return [];
+            return null;
         } finally {
             setLoading(false);
         }
@@ -633,7 +636,7 @@
     async function salvarAnvi(mensagemOpcional = null, novoStatus = null) {
         if (!mobileState.selectedAnvi) return;
 
-        const anvi = { ...mobileState.selectedAnvi };
+        const anvi = { ...mobileState.selectedAnvi, operacao: 'editar' };
         anvi.observacoes = document.getElementById('detailObservacao').value.trim();
         if (novoStatus) {
             anvi.status = novoStatus;
@@ -734,10 +737,10 @@
     }
 
     async function recarregarLista() {
-        mobileState.anvis = await carregarANVIs();
-        mobileState.filteredAnvis = [...mobileState.anvis];
-        atualizarResumo(mobileState.filteredAnvis);
-        renderizarANVIs(mobileState.filteredAnvis);
+        const lista = await carregarANVIs();
+        if (!lista) return;
+        mobileState.anvis = lista;
+        filtrarAnvis();
     }
 
     document.addEventListener('DOMContentLoaded', async function() {

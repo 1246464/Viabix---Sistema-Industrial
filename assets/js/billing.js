@@ -53,7 +53,7 @@ function showAlert(message, type = 'error') {
 }
 
 function getPreferredProvider() {
-    return billingProviders?.asaas?.enabled ? 'asaas' : 'manual';
+    return billingProviders.default === 'asaas' && billingProviders.asaas?.enabled ? 'asaas' : 'manual';
 }
 
 function renderProviderState() {
@@ -121,7 +121,8 @@ function renderLifecycle(status) {
 function renderPlans() {
     planGrid.innerHTML = planCatalog.map((plan) => {
         const current = currentSubscription?.plan?.code === plan.code;
-        const buttonLabel = current ? 'Plano atual' : (currentSubscription?.status === 'trial' ? 'Ativar neste plano' : 'Trocar para este plano');
+        const active = current && currentSubscription.status === 'ativa';
+        const buttonLabel = active ? 'Plano atual' : (currentSubscription?.status === 'trial' ? 'Ativar neste plano' : 'Trocar para este plano');
         return `
             <article class="plan-card ${current ? 'current' : ''}">
                 <h3>${plan.name}</h3>
@@ -130,7 +131,7 @@ function renderPlans() {
                 <ul>
                     ${plan.features.map((feature) => `<li><i class="fas fa-check-circle"></i><span>${feature}</span></li>`).join('')}
                 </ul>
-                <button ${current ? 'disabled' : ''} onclick="createCheckout('${plan.code}')">${buttonLabel}</button>
+                <button ${active ? 'disabled' : ''} onclick="createCheckout('${plan.code}')">${buttonLabel}</button>
             </article>
         `;
     }).join('');
@@ -138,6 +139,7 @@ function renderPlans() {
 
 function renderInvoices(invoices) {
     if (!invoices.length) {
+        latestOpenInvoice = null;
         invoiceRows.innerHTML = '<tr><td colspan="6">Nenhuma fatura encontrada.</td></tr>';
         updatePrimaryPaymentButton(null);
         return;
@@ -172,8 +174,8 @@ function updatePrimaryPaymentButton(invoice) {
     button.style.display = 'inline-flex';
 }
 
-async function loadSubscription() {
-    const data = await ViabixApiCore.getSubscriptionCurrent();
+async function loadSubscription(force = false) {
+    const data = await ViabixApiCore.getSubscriptionCurrent({ force });
     if (!data._ok || !data.success) {
         throw new Error(data.message || 'Erro ao carregar assinatura.');
     }
@@ -185,8 +187,8 @@ async function loadSubscription() {
     renderPlans();
 }
 
-async function loadInvoices() {
-    const data = await ViabixApiCore.getBillingInvoices();
+async function loadInvoices(force = false) {
+    const data = await ViabixApiCore.getBillingInvoices(20, { force });
     if (!data._ok || !data.success) {
         throw new Error(data.message || 'Erro ao carregar faturas.');
     }
@@ -223,8 +225,8 @@ async function createCheckout(planCode) {
 
 async function loadAll(force = false) {
     try {
-        await loadSubscription();
-        await loadInvoices();
+        await loadSubscription(force);
+        await loadInvoices(force);
         if (force) {
             showAlert('Assinatura atualizada.', 'success');
         }

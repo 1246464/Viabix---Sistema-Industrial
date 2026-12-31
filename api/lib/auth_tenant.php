@@ -13,6 +13,7 @@ function viabixNormalizeUserLevel($level) {
         'visitante' => 'visitante',
         'visualizador' => 'visitante',
         'usuario' => 'usuario',
+        'editor' => 'usuario',
         'lider' => 'usuario',
         'financeiro' => 'usuario',
         'admin' => 'admin',
@@ -51,16 +52,18 @@ function viabixFindUserForAuth($login) {
     $where = 'login = ?';
     $params = [$login];
 
-    if (viabixHasColumn('usuarios', 'email')) {
-        $where = '(login = ? OR email = ?)';
+    if (str_contains($login, '@') && viabixHasColumn('usuarios', 'email')) {
+        $where = '(email = ? OR login = ?)';
         $params[] = $login;
     }
 
-    $sql = 'SELECT ' . implode(', ', $select) . ' FROM usuarios WHERE ' . $where . ' ORDER BY ativo DESC, id ASC LIMIT 1';
+    $sql = 'SELECT ' . implode(', ', $select) . ' FROM usuarios WHERE ' . $where . ' AND ativo = 1 LIMIT 2';
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
 
-    return $stmt->fetch() ?: null;
+    // Nunca escolha arbitrariamente uma empresa para identificadores legados duplicados.
+    $matches = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    return count($matches) === 1 ? $matches[0] : null;
 }
 
 /**
@@ -188,6 +191,16 @@ function viabixCanAccessTenant($tenantContext) {
         return [true, null];
     }
 
+    if (($tenantContext['plan_code'] ?? '') === 'enterprise' && PHP_SAPI !== 'cli'
+        && viabixHasTable('integracao_rede')) {
+        global $pdo;
+        $stmt = $pdo->prepare('SELECT ips FROM integracao_rede WHERE tenant_id=?');
+        $stmt->execute([$tenantContext['tenant_id']]);
+        $ips = $stmt->fetchColumn();
+        if ($ips && !in_array($_SERVER['REMOTE_ADDR'] ?? '', explode(',', $ips), true)) {
+            return [false, 'IP fora da rede autorizada pela empresa.'];
+        }
+    }
     $tenantStatus = $tenantContext['tenant_status'] ?? null;
     if ($tenantStatus && !in_array($tenantStatus, ['trial', 'ativo'], true)) {
         return [false, 'Conta suspensa ou indisponível. Contate o administrador.'];
@@ -207,6 +220,7 @@ function viabixCanAccessTenant($tenantContext) {
 function viabixPopulateSession($user, $tenantContext = []) {
     $_SESSION['user_id'] = $user['id'];
     $_SESSION['user_login'] = $user['login'];
+    $_SESSION['email'] = $user['email'] ?? null;
     $_SESSION['user_nome'] = $user['nome'];
     $_SESSION['user_level'] = viabixNormalizeUserLevel($user['nivel']);
     $_SESSION['user_role_raw'] = $user['nivel'];
@@ -215,6 +229,7 @@ function viabixPopulateSession($user, $tenantContext = []) {
     $_SESSION['nivel'] = $_SESSION['user_level'];
     $_SESSION['user_role'] = $_SESSION['user_level'];
     $_SESSION['login_time'] = time();
+    unset($_SESSION['user_permissions']);
 
     $_SESSION['tenant_id'] = $tenantContext['tenant_id'] ?? ($user['tenant_id'] ?? null);
     $_SESSION['tenant_slug'] = $tenantContext['tenant_slug'] ?? null;
@@ -297,62 +312,67 @@ function viabixLogActivity($userId, $action, $details, $entity = null, $entityId
     $stmt->execute([$userId, $action, $details, $ipAddress, $userAgent]);
 }
 
-/**
- * Valida autenticação de múltiplas fontes:
- * 1. Sessão PHP ($_SESSION['user_id'])
- * 2. JWT Token (Authorization header, Cookie, GET param)
- * 
- * Retorna array com dados do usuário ou null se não autenticado
- */
-if (!function_exists('viabixGetAuthenticatedUser')) {
+// O login inicial não pede a empresa. O cadastro público e o de equipe
+// compartilham a reserva de identificadores até a transação terminar.
+function viabixReserveIdentityWrites(): void {
+    global $pdo;
+    if ((int) $pdo->query("SELECT GET_LOCK('viabix.identity', 8)")->fetchColumn() !== 1) {
+        throw new RuntimeException('Cadastro em uso. Tente novamente.');
+    }
+    $GLOBALS['viabixIdentityReserved'] = true;
+    register_shutdown_function('viabixReleaseIdentityWrites');
+}
+
+function viabixReleaseIdentityWrites(): void {
+    global $pdo;
+    if (empty($GLOBALS['viabixIdentityReserved'])) return;
+    $GLOBALS['viabixIdentityReserved'] = false;
+    $pdo->query("SELECT RELEASE_LOCK('viabix.identity')");
+}
+
+function viabixPlatformAdmin($id): bool {
+    $ids = array_map('trim', explode(',', viabix_env('VIABIX_SAAS_ADMIN_IDS', '')));
+    return $id && in_array((string) $id, $ids, true);
+}
+
+// Sessões e tokens só identificam o usuário. A conta, o plano e o nível
+// efetivos são conferidos no banco a cada requisição, inclusive após desativação.
 function viabixGetAuthenticatedUser() {
     global $pdo;
-    
-    // 1. Tenta sessão PHP primeiro (melhor performance)
     if (session_status() === PHP_SESSION_NONE) {
         session_name(SESSION_NAME);
         session_start();
     }
-    
-    if (!empty($_SESSION['user_id'])) {
-        // Retorna dados da sessão
-        return [
-            'id' => $_SESSION['user_id'],
-            'login' => $_SESSION['user_login'] ?? $_SESSION['login'] ?? null,
-            'nome' => $_SESSION['user_nome'] ?? $_SESSION['nome'] ?? null,
-            'nivel' => $_SESSION['user_level'] ?? $_SESSION['nivel'] ?? $_SESSION['user_role'] ?? null,
-            'nivel_original' => $_SESSION['user_role_raw'] ?? $_SESSION['nivel'] ?? $_SESSION['user_level'] ?? null,
-            'tenant_id' => $_SESSION['tenant_id'] ?? null,
-            'source' => 'session'
-        ];
+    $bearer = preg_match('/^Bearer\s+/i', $_SERVER['HTTP_AUTHORIZATION'] ?? '');
+    $identity = $bearer ? viabixValidateJwtFromRequest() : $_SESSION;
+    if (empty($identity['user_id']) || empty($identity['tenant_id'])) return null;
+    $columns = 'id, login, nome, nivel, tenant_id';
+    if (viabixHasColumn('usuarios', 'email')) $columns .= ', email';
+    $stmt = $pdo->prepare("SELECT $columns FROM usuarios WHERE id = ? AND tenant_id = ? AND ativo = 1");
+    $stmt->execute([$identity['user_id'], $identity['tenant_id']]);
+    $user = $stmt->fetch(PDO::FETCH_ASSOC);
+    if ($user) {
+        $version = mfaQuery('SELECT versao FROM seguranca_mfa WHERE tenant_id=? AND usuario_id=?',
+            mfaIdentity($user))->fetchColumn();
+        if (($identity['mfa_version'] ?? '') !== ($version ?: '')) $user = null;
     }
-    
-    // 2. Tenta JWT Token (para mobile apps)
-    if (function_exists('viabixValidateJwtFromRequest')) {
-        $payload = viabixValidateJwtFromRequest();
-        if ($payload && !empty($payload['user_id'])) {
-            // Busca dados do usuário do banco
-            try {
-                $stmt = $pdo->prepare('SELECT id, login, nome, nivel, tenant_id FROM usuarios WHERE id = ? LIMIT 1');
-                $stmt->execute([$payload['user_id']]);
-                $user = $stmt->fetch(PDO::FETCH_ASSOC);
-                
-                if ($user) {
-                    // Use JWT tenant_id if provided, else use database tenant_id
-                    if (!empty($payload['tenant_id'])) {
-                        $user['tenant_id'] = $payload['tenant_id'];
-                    }
-                    return array_merge($user, ['source' => 'jwt']);
-                }
-            } catch (Exception $e) {
-                // Silently fail JWT lookup
-            }
+    $context = $user ? viabixGetTenantContext($user['tenant_id']) : [];
+    if (!$user || !$context['tenant_status'] || !viabixCanAccessTenant($context)[0]) {
+        if (!$bearer) {
+            // Conservar o token do formulário para o próximo login, sem manter a identidade.
+            $_SESSION = array_intersect_key($_SESSION, array_flip(['_csrf_token', '_csrf_token_time']));
+            session_regenerate_id(true);
         }
+        return null;
     }
-    
-    // Não autenticado
-    return null;
-}
+    $_SESSION['mfa_version'] = $identity['mfa_version'] ?? '';
+    $loginTime = $_SESSION['login_time'] ?? time();
+    viabixPopulateSession($user, $context);
+    $_SESSION['login_time'] = $loginTime;
+    $user['nivel_original'] = $user['nivel'];
+    $user['nivel'] = $_SESSION['user_level'];
+    $user['source'] = $bearer ? 'jwt' : 'session';
+    return $user;
 }
 
 /**

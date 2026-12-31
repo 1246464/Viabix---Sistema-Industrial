@@ -3,7 +3,7 @@ require_once 'config.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-$user = viabixRequireAuthenticatedSession();
+$user = viabixRequireAdminSession();
 viabixEnsureBillingSchema();
 
 $tenantId = $user['tenant_id'] ?? viabixCurrentTenantId();

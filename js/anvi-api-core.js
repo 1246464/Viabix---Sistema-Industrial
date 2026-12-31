@@ -106,7 +106,7 @@
             if (cached) return cached;
         }
 
-        if (dedupe && inflight.has(requestKey)) {
+        if (!isMutating && dedupe && inflight.has(requestKey)) {
             return inflight.get(requestKey);
         }
 
@@ -137,7 +137,7 @@
             return data;
         })();
 
-        if (dedupe) {
+        if (dedupe && !isMutating) {
             inflight.set(requestKey, promise);
         }
 
@@ -186,14 +186,14 @@
                 force: options.force === true
             });
         },
-        async login(login, senha) {
+        async login(login, senha, codigo = '') {
             clearCache();
             if (!csrfToken) {
                 await api.checkSession({ force: true, ttlMs: 0 });
             }
             return request('api/login.php', {
                 method: 'POST',
-                body: { login: login, senha: senha, _csrf_token: csrfToken }
+                body: { login: login, senha: senha, codigo, _csrf_token: csrfToken }
             });
         },
         logout() {
@@ -218,8 +218,8 @@
                 body: { id: id }
             });
         },
-        listAnvis() {
-            return request('api/anvi.php');
+        listAnvis(page = 1) {
+            return request('api/anvi.php?limit=100&page=' + page);
         },
         getAnviById(id) {
             return request('api/anvi.php?id=' + encodeURIComponent(id));

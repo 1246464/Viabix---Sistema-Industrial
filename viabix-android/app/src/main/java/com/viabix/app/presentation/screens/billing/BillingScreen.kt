@@ -30,7 +30,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.viabix.app.BuildConfig
 import com.viabix.app.data.api.Invoice
+
 import com.viabix.app.data.api.RetrofitClient
 import com.viabix.app.data.api.SubscriptionResponse
 import com.viabix.app.data.api.friendlyError
@@ -190,7 +192,9 @@ private fun InvoiceCard(invoice: Invoice, onOpenPayment: (String) -> Unit) {
             }
             Text(currency.format(invoice.amountTotal), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             if (!invoice.dueAt.isNullOrBlank()) Text("Vencimento: ${invoice.dueAt}")
-            invoice.billingUrl?.takeIf { it.startsWith("https://") }?.let { url ->
+            if (BuildConfig.HOMOLOGACAO) {
+                Text("Pagamentos desativados na homologação.")
+            } else invoice.billingUrl?.takeIf { it.startsWith("https://") }?.let { url ->
                 Button(onClick = { onOpenPayment(url) }) {
                     Icon(Icons.Default.OpenInNew, contentDescription = null)
                     Text(" Abrir pagamento seguro")

@@ -37,7 +37,7 @@ class LoginViewModel @Inject constructor(
         }
     }
 
-    fun login(email: String, password: String) {
+    fun login(email: String, password: String, codigo: String = "") {
         if (email.isBlank() || password.isBlank()) {
             _loginState.update { it.copy(error = "Login e senha são obrigatórios") }
             return
@@ -49,7 +49,7 @@ class LoginViewModel @Inject constructor(
 
             try {
                 val apiService = RetrofitClient.getApiService()
-                val response = apiService.login(email, password)
+                val response = apiService.login(email.trim(), password, codigo.trim())
 
                 Log.d("LoginViewModel", "Resposta recebida. Sucesso: ${response.isSuccessful}")
 
@@ -74,7 +74,7 @@ class LoginViewModel @Inject constructor(
                         _loginState.update { it.copy(isLoading = false, isLoggedIn = true, error = null) }
                     } else {
                         Log.e("LoginViewModel", "Token nulo ou vazio na resposta")
-                        _loginState.update { it.copy(isLoading = false, error = "Erro na resposta do servidor") }
+                        _loginState.update { it.copy(isLoading = false, error = body?.message?.takeIf { it.isNotBlank() } ?: "Erro na resposta do servidor") }
                     }
                 } else {
                     Log.e("LoginViewModel", "Erro no login: ${response.code()}")

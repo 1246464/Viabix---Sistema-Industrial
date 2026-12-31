@@ -4,6 +4,10 @@ require_once 'config.php';
 header('Content-Type: application/json; charset=utf-8');
 
 $admin = viabixRequireAdminSession();
+if (!viabixPlatformAdmin($admin['id'])) {
+    http_response_code(403);
+    exit(json_encode(['success' => false, 'message' => 'Acesso restrito à administração da plataforma.']));
+}
 viabixEnsureBillingSchema();
 
 $action = $_GET['action'] ?? $_POST['action'] ?? '';
@@ -64,22 +68,7 @@ function adminSaasTenantSummary() {
 }
 
 function adminSaasTenantInvoices($tenantId) {
-    global $pdo;
-
-    $stmt = $pdo->prepare(
-        "SELECT i.id, i.numero, i.status, i.valor_total, i.valor_pago, i.moeda, i.url_cobranca,
-                i.vencimento_em, i.pago_em, i.created_at,
-                p.codigo AS plan_code, p.nome AS plan_name
-         FROM invoices i
-         INNER JOIN subscriptions s ON s.id = i.subscription_id
-         INNER JOIN plans p ON p.id = s.plan_id
-         WHERE i.tenant_id = ?
-         ORDER BY i.created_at DESC, i.id DESC
-         LIMIT 50"
-    );
-    $stmt->execute([$tenantId]);
-
-    return $stmt->fetchAll();
+    return viabixGetInvoicesForTenant($tenantId, 50);
 }
 
 function adminSaasTenantPayments($tenantId) {

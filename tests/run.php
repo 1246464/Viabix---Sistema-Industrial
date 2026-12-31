@@ -11,6 +11,9 @@ $root = dirname(__DIR__);
 $withDatabase = in_array('--with-db', $argv, true);
 $commands = [
     [PHP_BINARY, $root . '/tests/smoke_static.php'],
+    [PHP_BINARY, $root . '/tests/anvi_financeiro.php'],
+    [PHP_BINARY, $root . '/tests/viabilidade_integrada.php'],
+    [PHP_BINARY, $root . '/tests/historico_mensal.php'],
 ];
 
 if ($withDatabase) {

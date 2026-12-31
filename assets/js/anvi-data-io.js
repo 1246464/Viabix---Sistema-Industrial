@@ -1,19 +1,38 @@
 ﻿function parseMoneyFromText(text) {
-    return parseFloat(String(text || '')
-        .replace('R$', '')
-        .replace('%', '')
-        .replace('meses', '')
-        .replace('peças', '')
-        .replace(/\s/g, '')
-        .replace(/\./g, '')
-        .replace(',', '.')) || 0;
+    const numero = String(text ?? '').replace('R$', '').replace(/\s/g, '');
+    // A moeda usa 1.234,56, mas os indicadores gerados com toFixed usam 12.34.
+    const normalizado = numero.includes(',') ? numero.replace(/\./g, '').replace(',', '.') : numero;
+    return parseFloat(normalizado) || 0;
 }
 
 function textNumberById(id) {
     return parseMoneyFromText(document.getElementById(id)?.textContent || document.getElementById(id)?.value || 0);
 }
 
+let resumoManualAnvi = null;
+
+function definirResumoManual(financeiro) {
+    resumoManualAnvi = financeiro ? { ...financeiro, resumo_manual: true } : null;
+    const panel = document.getElementById('avisoResumoManual');
+    if (panel) panel.hidden = !financeiro;
+    if (!financeiro) return;
+    const custo = financeiro.custos?.custo_total_mensal;
+    const receita = financeiro.receitas?.receita_mensal;
+    const lucro = financeiro.receitas?.lucro_liquido_mensal;
+    const moeda = n => n == null ? '—' : Number(n).toLocaleString('pt-BR', {style:'currency', currency:'BRL'});
+    document.getElementById('valoresResumoManual').textContent =
+        'Custo mensal ' + moeda(custo) + ' · Receita ' + moeda(receita) + ' · Lucro ' + moeda(lucro);
+}
+
+function usarCalculoDetalhado() {
+    if (!confirm('Substituir o resumo informado pelos valores calculados nas tabelas desta ficha?')) return;
+    definirResumoManual(null);
+    updateAllCalculations();
+    window.updateAnviSummary?.();
+}
+
 function capturarResumoFinanceiroPadronizado() {
+    if (resumoManualAnvi) return { ...resumoManualAnvi, volume_mensal: Number(document.getElementById('monthlyVolume').value) };
     updateAllCalculations();
 
     const volumeMensal = parseFloat(document.getElementById('monthlyVolume')?.value) || 0;
@@ -28,7 +47,9 @@ function capturarResumoFinanceiroPadronizado() {
     const custoTotalMensal = custoUnitario * volumeMensal;
     const alertas = [];
 
-    if (margemLiquida > 0 && margemLiquida < 10) {
+    if (investimentoTotal > 0 && lucroLiquidoMensal <= 0) {
+        alertas.push({ tipo: 'sem_retorno', severidade: 'critico', mensagem: 'O lucro mensal não permite recuperar o investimento' });
+    } else if (margemLiquida !== 0 && margemLiquida < 10) {
         alertas.push({ tipo: 'margem_baixa', severidade: 'critico', mensagem: 'Margem líquida abaixo de 10%' });
     } else if (margemLiquida > 0 && margemLiquida < 15) {
         alertas.push({ tipo: 'margem_atencao', severidade: 'atencao', mensagem: 'Margem líquida abaixo do recomendado' });
@@ -96,6 +117,9 @@ function capturarTodosDados() {
             productDescription: document.getElementById('productDescription').value,
             segment: document.getElementById('segment').value,
             monthlyVolume: document.getElementById('monthlyVolume').value,
+            prazoProjeto: document.getElementById('prazoProjeto')?.value ?? '',
+            metaCpk: document.getElementById('metaCpk')?.value ?? '',
+            metaTryout: document.getElementById('metaTryout')?.value ?? '',
             desenhoDate: document.getElementById('desenhoDate').value,
             revisao: document.getElementById('revisao').value,
             glassType: document.getElementById('glassType').value,
@@ -211,6 +235,15 @@ return dados;
 function restaurarTodosDados(anviData) {
     if (!anviData) return;
 
+    limparFichaAnvi();
+    const temDetalhe = Object.entries(anviData.tabelas || {}).some(([tabela, linhas]) =>
+        !['homologacoes', 'normas', 'classificacaoFiscal'].includes(tabela) && Array.isArray(linhas) && linhas.length);
+    if (anviData.financeiro && (anviData.financeiro.resumo_manual || !temDetalhe)) {
+        definirResumoManual(anviData.financeiro);
+    }
+    document.getElementById('prazoProjeto').value = '';
+    document.getElementById('metaCpk').value = '';
+    document.getElementById('metaTryout').value = '';
     if (anviData.informacoesBasicas) {
         Object.keys(anviData.informacoesBasicas).forEach(key => {
             const element = document.getElementById(key);
@@ -221,33 +254,18 @@ function restaurarTodosDados(anviData) {
     }
 
     if (anviData.configuracoes) {
-        Object.keys(anviData.configuracoes).forEach(key => {
+        const config = anviData.configuracoes;
+        const regime = document.getElementById('regimeTributario');
+        if (regime && config.regimeTributario) regime.value = config.regimeTributario;
+        // Para registros antigos, preencha os padrões antes de aplicar os valores salvos.
+        if (config.regimePisCofins == null || config.aliquotaPIS == null || config.aliquotaCOFINS == null) {
+            updatePisCofinsByRegime();
+        }
+        Object.entries(config).forEach(([key, value]) => {
             const element = document.getElementById(key);
-            if (element) {
-                element.value = anviData.configuracoes[key] || '';
-            }
+            if (element && value != null) element.value = value;
         });
-        
-        const cbsElement = document.getElementById('aliquotaCBS');
-        const ibsElement = document.getElementById('aliquotaIBS');
-        const isElement = document.getElementById('aliquotaIS');
-        
-        if (cbsElement && anviData.configuracoes.aliquotaCBS) {
-            cbsElement.value = anviData.configuracoes.aliquotaCBS;
-        }
-        if (ibsElement && anviData.configuracoes.aliquotaIBS) {
-            ibsElement.value = anviData.configuracoes.aliquotaIBS;
-        }
-        if (isElement && anviData.configuracoes.aliquotaIS) {
-            isElement.value = anviData.configuracoes.aliquotaIS;
-        }
-        
-        const encargosElement = document.getElementById('encargosSociais');
-        if (encargosElement && anviData.configuracoes.encargosSociais) {
-            encargosElement.value = anviData.configuracoes.encargosSociais;
-        }
-        
-        updatePisCofinsByRegime();
+        updateReforma2027UI();
     }
 
     if (anviData.checkboxes) {
@@ -879,7 +897,7 @@ function restaurarDadosCustosIndiretos(dados) {
         input4.type = 'number';
         input4.className = 'form-control form-control-sm rateio-percent-input';
         input4.step = '0.1';
-        input4.value = rowData['col3'] || '100';
+        input4.value = rowData['col3'] ?? '100';
         input4.addEventListener('input', function() {
             updateCustosIndiretosTotalCorrigidoComBloqueio();
         });

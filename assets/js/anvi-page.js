@@ -13,14 +13,6 @@
 
 // Edicao, importacao e armazenamento de tabelas movidos para assets/js/anvi-table-ui.js.
 
-function atualizarEncargos() {
-    const encargosInput = document.getElementById('encargosSociais');
-    if (encargosInput) {
-        const encargosPercent = parseFloat(encargosInput.value) || 80;
-        ENCARGOS_SOCIAIS = 1 + (encargosPercent / 100);
-    }
-}
-
 function validarConsistenciaGeral() {
     const painel = document.getElementById('painelValidacao');
     if (!painel) return;
@@ -62,8 +54,11 @@ function validarConsistenciaGeral() {
     const markup = parseFloat(document.getElementById('calcMarkupValue')?.textContent.replace(',', '.')) || 0;
     if (markup <= 1) inconsistencias.push('Markup inválido ou zerado - verifique a configuração de impostos e margem');
 
-    const pontoEquilibrioQtd = parseFloat(document.getElementById('calcPontoEquilibrioQtd')?.textContent) || 0;
-    if (pontoEquilibrioQtd > monthlyVolume && pontoEquilibrioQtd !== Infinity) {
+    const pontoEquilibrioTexto = document.getElementById('calcPontoEquilibrioQtd')?.textContent;
+    const pontoEquilibrioQtd = parseFloat(pontoEquilibrioTexto);
+    if (pontoEquilibrioTexto === '∞') {
+        avisos.push('Ponto de equilíbrio inatingível com a margem de contribuição atual.');
+    } else if (pontoEquilibrioQtd > monthlyVolume) {
         avisos.push(`Ponto de equilíbrio (${pontoEquilibrioQtd.toFixed(0)} un) acima do volume mensal (${monthlyVolume} un) - risco de não atingir rentabilidade`);
     }
 
@@ -77,8 +72,11 @@ function validarConsistenciaGeral() {
         avisos.push(`ROI baixo (${roi.toFixed(1)}%) - abaixo do recomendado para projetos industriais (20%)`);
     }
 
-    const payback = parseFloat(document.getElementById('drePayback')?.textContent?.replace(' meses', '').replace(',', '.')) || 0;
-    if (payback > 24) {
+    const paybackTexto = document.getElementById('drePayback')?.textContent || '';
+    const payback = parseFloat(paybackTexto.replace(',', '.'));
+    if (paybackTexto === 'Sem retorno') {
+        avisos.push('O lucro mensal não permite recuperar o investimento.');
+    } else if (payback > 24) {
         avisos.push(`Payback longo (${payback.toFixed(1)} meses) - acima do recomendado (24 meses)`);
     }
 
@@ -192,10 +190,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const encargosField = document.getElementById('encargosSociais');
     if (encargosField) {
-        encargosField.addEventListener('input', function() {
-            atualizarEncargos();
-            synchronizeCalculations();
-        });
+        encargosField.addEventListener('input', synchronizeCalculations);
     }
 
     document.addEventListener('input', function(e) {
@@ -232,8 +227,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
                     const isNaoCumulativo = document.getElementById('regimePisCofins')?.value === 'nao-cumulativo';
                     
-                    const aliquotaPIS = parseFloat(document.getElementById('aliquotaPIS')?.value) || 1.65;
-                    const aliquotaCOFINS = parseFloat(document.getElementById('aliquotaCOFINS')?.value) || 7.6;
+                    const aliquotaPIS = lerPercentual('aliquotaPIS', 1.65);
+                    const aliquotaCOFINS = lerPercentual('aliquotaCOFINS', 7.6);
                     
                     let credito = 0;
                     if (isNaoCumulativo) {
@@ -322,23 +317,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
             const row = e.target.closest('tr');
             if (row && (row.closest('#maoObraTable') || row.closest('#maoObraIndiretaTable'))) {
-                const timeInput = row.querySelector('.time-input');
-                const priceInput = row.querySelector('.unit-price-input');
-                const qtyInput = row.querySelector('.qty-input');
-                const totalInput = row.querySelector('.total-price');
-
-                if (timeInput && priceInput && qtyInput && totalInput) {
-                    const time = parseFloat(timeInput.value) || 0;
-                    const price = parseFloat(priceInput.value) || 0;
-                    const qty = parseFloat(qtyInput.value) || 1;
-                    
-                    atualizarEncargos();
-                    
-                    const total = (time / 60) * price * ENCARGOS_SOCIAIS * qty;
-                    totalInput.value = total.toFixed(2);
-                    
-                    synchronizeCalculations();
-                }
+                atualizarCalculoMaoObra(row);
+                synchronizeCalculations();
             }
         }
     });
@@ -447,55 +427,11 @@ document.addEventListener('DOMContentLoaded', function() {
     setInterval(updateDateTime, 1000);
 });
 
-function calcularCustoVariavelUnitarioCorrigido(){
-    const ids=[
-        'totalMateriaPrima',
-        'totalInsumos',
-        'totalComponentes',
-        'totalEmbalagem',
-        'totalMaoObraDireta',
-        'totalMaoObraIndireta',
-        'totalCustosVariaveisIndiretosDisplay'
-    ];
-    let total=0;
-    ids.forEach(id=>{
-        const el=document.getElementById(id);
-        if(el){
-            const v=parseFloat(el.value||el.textContent)||0;
-            total+=v;
-        }
-    });
-    const processo=document.getElementById('calcProcessoResult');
-    if(processo){
-        total+=parseFloat(processo.textContent)||0;
-    }
-    return total;
-}
-
-function atualizarPontoEquilibrioCorrigido(){
-    const preco=parseFloat(document.getElementById('calcPrecoBase')?.textContent)||0;
-    const custosFixos=parseFloat(document.getElementById('totalCustosFixosDisplay')?.value)||0;
-    const cvu=calcularCustoVariavelUnitarioCorrigido();
-    const margem=preco-cvu;
-    if(margem>0){
-        const pe=custosFixos/margem;
-        const el=document.getElementById('calcPontoEquilibrioQtd');
-        if(el) el.textContent=pe.toFixed(0);
-    }
-}
-
-document.addEventListener("input",()=>{
-    atualizarPontoEquilibrioCorrigido();
-});
-
-window.addEventListener("load",()=>{
-    atualizarPontoEquilibrioCorrigido();
-});
-
 const anviOperations = window.ViabixAnviOperations.mount({
     api: window.ViabixApiCore,
     getUsuarioAtual: () => usuarioAtual,
     getRateioBloqueado: () => window.rateioBloqueado,
+    getMarkupInvalido: () => markupInvalido,
     capturarTodosDados,
     restaurarTodosDados,
     setDesenhos: (desenhos) => {
@@ -547,11 +483,6 @@ window.adicionarSelecionadosParaCustosIndiretos = adicionarSelecionadosParaCusto
 window.adicionarSelecionadosParaEmbalagem = adicionarSelecionadosParaEmbalagem;
 window.adicionarSelecionadosParaMaoObra = adicionarSelecionadosParaMaoObra;
 window.fazerLogout = fazerLogout;
-window.abrirModalUsuarios = abrirModalUsuarios;
-window.abrirModalNovoUsuario = abrirModalNovoUsuario;
-window.editarUsuario = editarUsuario;
-window.salvarUsuario = salvarUsuario;
-window.excluirUsuario = excluirUsuario;
 
 // Fluxo de etapas e demo comercial movidos para assets/js/anvi-workflow.js.
 

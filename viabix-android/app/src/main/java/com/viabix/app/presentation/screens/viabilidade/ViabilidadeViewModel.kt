@@ -40,6 +40,8 @@ class ViabilidadeViewModel @Inject constructor(
                             anviData = body.anvi,
                             analiseData = body.analise,
                             viabilidadeData = body.viabilidade,
+                            comparacao = body.comparacao,
+                            decisao = body.decisao,
                             compatibilidades = body.compatibilidades
                         )
                     } else {
@@ -71,7 +73,9 @@ class ViabilidadeViewModel @Inject constructor(
 // Response data class para parsear a resposta da API
 data class DashboardViabilidadeResponse(
     val anvi: AnviData,
-    val analise: AnaliseData,
-    val viabilidade: ViabilidadeData,
+    val analise: AnaliseData?,
+    val viabilidade: ViabilidadeData?,
+    val comparacao: Comparacao? = null,
+    val decisao: Decisao? = null,
     val compatibilidades: List<Compatibilidade>
 )

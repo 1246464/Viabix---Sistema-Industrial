@@ -95,7 +95,6 @@ const VIABIX_ROLES = [
         'admin_saas:reprocess_webhook',
     ],
     'editor' => [
-        'usuarios:view',           // Pode ver lista de usuários
         'anvis:view',
         'anvis:create',
         'anvis:update',
@@ -108,7 +107,6 @@ const VIABIX_ROLES = [
         'relatorios:export',
     ],
     'visualizador' => [
-        'usuarios:view',           // Pode ver lista de usuários
         'anvis:view',
         'anvis:export',
         'projetos:view',
@@ -249,7 +247,14 @@ function viabixHasPermission($resource, $action, $user = null) {
         return false;
     }
 
-    // Admin tem todas as permissões
+    if ($resource === 'admin_saas') {
+        return $user['role'] === 'admin' && viabixPlatformAdmin($user['id'] ?? null);
+    }
+
+    $feature = ['anvis' => 'modulo_anvi', 'projetos' => 'modulo_projetos'][$resource] ?? null;
+    if ($feature && ($_SESSION['features'][$feature] ?? true) === false) return false;
+
+    // Admin da conta
     if ($user['role'] === 'admin') {
         return true;
     }
@@ -301,12 +306,17 @@ function viabixPermissionRole($level) {
  */
 function viabixPermissionContext(array $user): array {
     $role = viabixPermissionRole($user['role'] ?? $user['nivel'] ?? null);
+    $permissions = viabixLoadUserPermissionsFromDb($user['id'] ?? null, $role);
+    // Uma concessão antiga nunca transforma um leitor em editor.
+    if ($role !== 'admin') {
+        $permissions = array_values(array_intersect($permissions, VIABIX_ROLES[$role]));
+    }
 
     return [
         'id' => $user['id'] ?? null,
         'tenant_id' => $user['tenant_id'] ?? null,
         'role' => $role,
-        'permissions' => viabixLoadUserPermissionsFromDb($user['id'] ?? null, $role),
+        'permissions' => $permissions,
     ];
 }
 
@@ -355,10 +365,11 @@ function viabixGetUserPermissions($user = null) {
         return [];
     }
 
-    // Admin tem todas as permissões
+    // Admin da conta
     if ($user['role'] === 'admin') {
         $permissions = [];
         foreach (VIABIX_RESOURCES as $resource => $actions) {
+            if ($resource === 'admin_saas' && !viabixPlatformAdmin($user['id'] ?? null)) continue;
             foreach ($actions as $action) {
                 $permissions[] = "$resource:$action";
             }
@@ -366,7 +377,7 @@ function viabixGetUserPermissions($user = null) {
         return $permissions;
     }
 
-    return $user['permissions'] ?? [];
+    return viabixPermissionContext($user)['permissions'];
 }
 
 // ======================================================

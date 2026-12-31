@@ -40,14 +40,12 @@ viabixLoginDebugLog('[LOGIN] ====== REQUEST START ======');
 viabixLoginDebugLog('[LOGIN] Content-Type: ' . $contentType);
 viabixLoginDebugLog('[LOGIN] Content-Length: ' . ($_SERVER['CONTENT_LENGTH'] ?? 'N/A'));
 viabixLoginDebugLog('[LOGIN] php://input length: ' . $rawInputLength);
-viabixLoginDebugLog('[LOGIN] php://input preview: ' . substr($rawInput, 0, 100));
 viabixLoginDebugLog('[LOGIN] $_POST keys: ' . json_encode(array_keys($_POST)));
 
 // Se for form-urlencoded (Android app), usar $_POST
 if (stripos($contentType, 'application/x-www-form-urlencoded') !== false) {
     $input = $_POST;
     viabixLoginDebugLog('[LOGIN] Using $_POST data (form-urlencoded)');
-    viabixLoginDebugLog('[LOGIN] $_POST content: ' . json_encode($_POST));
 } 
 // Se for JSON, decodificar
 else if (stripos($contentType, 'application/json') !== false) {
@@ -121,7 +119,7 @@ if (!$rate_limit_check['allowed']) {
 
 // Suportar ambos os formatos: web (login/senha) e mobile (email/password)
 $login = trim($input['login'] ?? $input['email'] ?? '');
-$senha = trim($input['senha'] ?? $input['password'] ?? '');
+$senha = $input['senha'] ?? $input['password'] ?? '';
 
 // Validações básicas
 if (empty($login) || empty($senha)) {
@@ -160,7 +158,7 @@ try {
     session_regenerate_id(true);
 
     $tenantContext = viabixGetTenantContext($user['tenant_id'] ?? null);
-    if (viabixHasTable('tenants') && empty($tenantContext['tenant_id'])) {
+    if (viabixHasTable('tenants') && (empty($tenantContext['tenant_id']) || empty($tenantContext['tenant_status']))) {
         http_response_code(403);
         echo json_encode([
             'success' => false,
@@ -189,6 +187,13 @@ try {
         exit;
     }
 
+    $version = mfaAuthenticate($user,trim((string)($input['codigo'] ?? '')));
+    if ($version === null) {
+        exit(json_encode(['success'=>false,'requires_2fa'=>true,
+            'message'=>'Use um novo código do autenticador ou de recuperação. Após cinco erros, aguarde cinco minutos.']));
+    }
+    unset($_SESSION['mfa_setup']);
+    $_SESSION['mfa_version'] = $version;
     viabixPopulateSession($user, $tenantContext);
     
     // Configurar contexto no Sentry

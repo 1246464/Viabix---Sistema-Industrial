@@ -4,12 +4,14 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.viabix.app.data.api.ProjectLeader
 import com.viabix.app.presentation.screens.anvis.AnviFormUiState
-import com.viabix.app.presentation.screens.anvis.buildAnviId
+import com.viabix.app.presentation.screens.anvis.valoresValidos
+import com.viabix.app.presentation.valorMonetario
 import com.viabix.app.presentation.screens.anvis.buildAnviGuidance
 import com.viabix.app.presentation.screens.anvis.buildAnviPayload
 import com.viabix.app.presentation.screens.projects.ProjectFormUiState
 import com.viabix.app.presentation.screens.projects.ProjectTaskFormState
 import com.viabix.app.presentation.screens.projects.ApqpAnswerFormState
+import com.viabix.app.presentation.screens.projects.readMonthlyHistory
 import com.viabix.app.presentation.screens.projects.buildProjectPayload
 import com.viabix.app.presentation.screens.projects.buildProjectGuidance
 import com.viabix.app.presentation.screens.projects.calculateProjectStatus
@@ -18,6 +20,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FormPayloadTest {
+    @Test
+    fun monthlyEditSendsOnlySelectedPeriodAndKeepsZero() {
+        val jan = JsonObject().apply { addProperty("competencia", "2026-01"); addProperty("custo_real", 0) }
+        val feb = JsonObject().apply { addProperty("competencia", "2026-02"); addProperty("custo_real", 950) }
+        val original = JsonObject().apply {
+            add("historicoMensal", JsonObject().apply { add("2026-01", jan); add("2026-02", feb) })
+            add("realizado", feb)
+        }
+        val history = readMonthlyHistory(original)
+        assertEquals(2, history.size)
+        assertEquals("0", history.getValue("2026-01")["custo_real"])
+        val edit = ProjectFormUiState(measurements = history.getValue("2026-01") + ("receita_real" to "200,55"))
+        val result = buildProjectPayload(original, edit)
+        assertEquals("2026-01", result.getAsJsonObject("realizado").get("competencia").asString)
+        assertEquals("200.55", result.getAsJsonObject("realizado").get("receita_real").asString)
+        assertTrue(!result.has("historicoMensal"))
+        assertTrue(result.getAsJsonObject("realizado").get("investimento_real").isJsonNull)
+        assertEquals("2026-02", original.getAsJsonObject("realizado").get("competencia").asString)
+    }
+
+    @Test
+    fun projectMeasurementAndRevisionStaySeparateFromTryout() {
+        val original = JsonObject().apply {
+            addProperty("anviNumber", "A")
+            addProperty("anviRevision", "00")
+            addProperty("anviId", "A_00")
+        }
+        val form = ProjectFormUiState(
+            anviNumber = "A", revision = "01",
+            measurements = mapOf("competencia" to "2025-04", "custo_real" to "1400,50", "volume_real" to "0")
+        )
+        val result = buildProjectPayload(original, form)
+        assertTrue(!result.has("anviId"))
+        assertEquals("01", result.get("anviRevision").asString)
+        assertEquals("1400.50", result.getAsJsonObject("realizado").get("custo_real").asString)
+        assertEquals(0, result.getAsJsonObject("realizado").get("volume_real").asInt)
+        assertEquals("A_00", original.get("anviId").asString)
+    }
+
     @Test
     fun anviEditPreservesFinancialDataAndDoesNotMutateSource() {
         val source = JsonObject().apply {
@@ -58,11 +99,50 @@ class FormPayloadTest {
     }
 
     @Test
-    fun anviIdIsSafeAndLimitedToDatabaseColumn() {
-        val id = buildAnviId("ANVI 2026/001", "REV 01")
+    fun twoNewNumbersAndAnotherRevisionNeverOverwriteOneAnother() {
+        val form = AnviFormUiState(numero = "A/1", revisao = "00")
+        val a = buildAnviPayload(null, form)
+        val b = buildAnviPayload(null, form.copy(numero = "A-1"))
+        val id = a["id"].asString
+        assertTrue(id != b["id"].asString && id.length <= 50)
+        a.addProperty("versao", 3)
+        a.addProperty("projeto_id", 42)
+        a.addProperty("dados", "antigo")
+        val edit = buildAnviPayload(a, form.copy(id = id))
+        assertEquals(id, edit["id"].asString)
+        assertEquals(3, edit["versao"].asInt)
+        assertTrue(!edit.has("dados"))
+        val revision = buildAnviPayload(a, form.copy(id = id, revisao = "01"))
+        assertTrue(id != revision["id"].asString)
+        assertTrue(!revision.has("versao") && !revision.has("projeto_id"))
+        assertEquals("criar", revision["operacao"].asString)
+        assertEquals("00", a["revisao"].asString)
+    }
 
-        assertEquals("ANVI-2026-001_REV-01", id)
-        assertTrue(id.length <= 50)
+    @Test
+    fun moneyRejectsAmbiguousInputAndKeepsNegativeProfit() {
+        val form = AnviFormUiState(lucroLiquidoMensal = "-250,00", receitaMensal = "1.234,56")
+        val f = buildAnviPayload(null, form).getAsJsonObject("financeiro")
+        val r = f.getAsJsonObject("receitas")
+        assertEquals(-250.0, r["lucro_liquido_mensal"].asDouble, 0.001)
+        assertEquals(1234.56, r["receita_mensal"].asDouble, 0.001)
+        assertTrue(!form.copy(receitaMensal = "1.2.3,0").valoresValidos())
+        assertTrue(!form.copy(receitaMensal = "-10").valoresValidos())
+        assertTrue(!r.has("preco_sugerido"))
+        assertEquals(0.0, "0,00".valorMonetario())
+        assertEquals(null, "1.234".valorMonetario())
+        val project = buildProjectPayload(null, ProjectFormUiState(measurements = mapOf(
+            "lucro_liquido_real" to "-1.234,56", "custo_real" to "0,00")))
+        assertEquals("-1234.56", project.getAsJsonObject("realizado")["lucro_liquido_real"].asString)
+    }
+
+    @Test
+    fun editedForecastDiscardsDerivedValues() {
+        val state = AnviFormUiState(numero = "A", revisao = "00", lucroLiquidoMensal = "300")
+        val original = buildAnviPayload(null, state)
+        original.getAsJsonObject("financeiro").add("indicadores", JsonObject().apply { addProperty("roi_pct", 180) })
+        val result = buildAnviPayload(original, state.copy(id = original["id"].asString, lucroLiquidoMensal = "150"))
+        assertTrue(!result.getAsJsonObject("financeiro").has("indicadores"))
     }
 
     @Test

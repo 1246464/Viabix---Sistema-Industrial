@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Integrações e relatórios | Via Bix</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#183348;background:#f1f5f8;font:16px/1.5 system-ui}
+header{background:#112f43;color:white;padding:28px 5%}a{color:#7ef0ce}h1{font-size:clamp(23px,4vw,34px);margin:12px 0 0}h2{font-size:20px;margin:0 0 10px}
+main,#aviso{width:90%;margin:20px auto;max-width:1380px}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr));gap:20px}
+section{background:white;padding:22px;border-radius:14px;border:1px solid #dde6eb;min-width:0;overflow-wrap:anywhere}
+#relatorio{grid-column:1/-1}form,.linha,#colunas{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.linha{border-top:1px solid #dde6eb;margin-top:12px;padding-top:12px;justify-content:space-between}
+input,select,button{padding:10px;max-width:100%;font:inherit;border:1px solid #aebfc9;border-radius:7px;background:white;color:inherit}
+button{background:#006954;color:white;border:none;cursor:pointer}button:disabled{opacity:.5;cursor:default}
+#tabela{overflow:auto;max-height:440px;margin:14px 0}table{border-collapse:collapse;font-size:14px}
+td,th{padding:10px;border-bottom:1px solid #dde6eb;text-align:left;min-width:110px;max-width:380px}th{background:#edf6f6;position:sticky;top:0}
+#aviso{color:#903611;position:sticky;top:0;background:#fff7e5;z-index:1}#aviso:not(:empty),#segredo{padding:12px}
+#segredo{background:#e3f7ef;margin-top:12px}code{user-select:all} [hidden]{display:none!important}
+</style>
+<script defer src="js/anvi-api-core.js"></script>
+<script defer src="assets/js/integracoes.js?v=2"></script>
+</head>
+<body>
+<header><a href="dashboard.html">← Via Bix · Painel</a><h1>Integrações e relatórios</h1><div id="empresa"></div></header>
+<div role="status" id="aviso">Carregando…</div>
+<main hidden>
+<section id="relatorio">
+<h2>Relatórios da conta</h2>
+<form id="consulta">
+<select id="recurso" aria-label="Recurso"><option value="projetos">Projetos</option><option value="anvis">ANVIs</option><option value="indicadores">Indicadores</option><option value="auditoria">Auditoria</option></select>
+<input id="filtro" placeholder="Todas as áreas" aria-label="Filtrar por área" maxlength="80">
+<button>Consultar</button><button type="button" id="csv" disabled>Exportar página CSV</button>
+</form>
+<div id="colunas"></div><div id="tabela"></div>
+<button id="anterior" disabled>Anterior</button> <span id="pagina"></span> <button id="proxima" disabled>Próxima</button>
+</section>
+<section>
+<h2>API de leitura</h2>
+<p>Cada chave libera um recurso por 90 dias. Limite de 60 consultas por minuto.</p>
+<form id="gerar"><input id="nome" placeholder="Nome da integração" aria-label="Nome da integração" required maxlength="80"><select id="escopo" aria-label="Escopo"></select><button>Gerar chave</button></form>
+<div hidden id="segredo">Copie agora e guarde em local seguro. A chave só aparece uma vez.<p><code id="token"></code></p><button id="ocultar">Ocultar</button></div>
+<p>GET <code id="url"></code></p><p>Authorization: Bearer SUA_CHAVE</p>
+<div id="chaves"></div>
+</section>
+<section>
+<h2>Integrações nativas</h2>
+<p>Ao conectar, cada novo projeto envia o nome e o ID para o destino configurado pela empresa. Solicite ao operador o cadastro das credenciais.</p>
+<div id="canais"></div>
+</section>
+<section>
+<h2>Webhooks</h2><p id="destino"></p>
+<form id="inscrever"><select aria-label="Evento" id="evento"></select><button>Inscrever</button></form>
+<div id="hooks"></div>
+</section>
+<section class="enterprise">
+<h2>Áreas de projetos</h2><p>Use o ID do relatório de projetos. Deixe a área vazia para desvincular.</p>
+<form id="area"><input required id="projeto" aria-label="ID do projeto" type="number" min="1" placeholder="ID do projeto"><input id="setor" aria-label="Área" maxlength="80" placeholder="Área"><button>Salvar área</button></form>
+</section>
+<section class="enterprise">
+<h2>Acesso corporativo</h2><p id="sso"></p><p id="ip"></p>
+<p>Informe IPs permitidos separados por vírgulas, incluindo o atual. A regra afeta toda a conta. Deixe vazio para liberar qualquer IP.</p>
+<form id="rede"><input id="ips" aria-label="IPs permitidos" placeholder="IPs permitidos"><button>Salvar IPs</button></form>
+</section>
+<section>
+<h2>Conta e implantação</h2>
+<p id="uso"></p><p id="sla"></p><p id="gerente"></p>
+<button id="onboarding">Solicitar implantação</button>
+</section><section>
+<h2>Conversa com o suporte</h2>
+<p>Últimas 50 mensagens da empresa · horários em UTC</p>
+<div id="conversa" style="max-height:280px;overflow:auto"></div>
+<form id="chat"><input required maxlength="2000" id="mensagem" aria-label="Mensagem" placeholder="Sua mensagem"><button>Enviar</button></form>
+</section><section>
+<h2>Suporte</h2><form id="chamado"><input id="assunto" required maxlength="180" aria-label="Assunto" placeholder="Descreva o problema"><button>Abrir chamado</button></form>
+<p>Últimos 50 chamados · prazos em UTC</p><div id="chamados"></div>
+</section>
+</main>
+</body></html>

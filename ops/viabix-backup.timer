@@ -1,0 +1,10 @@
+[Unit]
+Description=Cópia diária Via Bix
+
+[Timer]
+OnCalendar=*-*-* 02:00:00 UTC
+Persistent=true
+Unit=viabix-backup@full.service
+
+[Install]
+WantedBy=timers.target

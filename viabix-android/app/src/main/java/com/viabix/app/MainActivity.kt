@@ -4,7 +4,11 @@ import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -37,7 +41,20 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    AppNavigation()
+                    if (BuildConfig.HOMOLOGACAO) {
+                        Column(Modifier.fillMaxSize().systemBarsPadding()) {
+                            Surface(color = Color(0xFF743408)) {
+                                Text(
+                                    "HOMOLOGAÇÃO LOCAL  •  Sem conexão",
+                                    modifier = Modifier.fillMaxWidth().padding(6.dp),
+                                    textAlign = TextAlign.Center,
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                            Box(Modifier.weight(1f)) { AppNavigation() }
+                        }
+                    } else AppNavigation()
                 }
             }
         }
@@ -61,8 +78,13 @@ fun AppNavigation() {
             )
         }
 
+        composable("equipe") {
+            com.viabix.app.presentation.screens.home.TeamScreen { navController.popBackStack() }
+        }
+
         composable("home") {
             HomeScreen(
+                onTeam = { navController.navigate("equipe") },
                 onLogout = {
                     loginViewModel.logout()
                     navController.navigate("login") {

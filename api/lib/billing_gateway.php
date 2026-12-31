@@ -481,7 +481,7 @@ function viabixApplyBillingEvent($provider, $eventType, array $payload) {
              FROM invoices i
              INNER JOIN subscriptions s ON s.id = i.subscription_id
              WHERE i.id = ?
-             LIMIT 1'
+             LIMIT 1 FOR UPDATE'
         );
         $stmt->execute([$invoiceId]);
     } else {
@@ -490,7 +490,7 @@ function viabixApplyBillingEvent($provider, $eventType, array $payload) {
              FROM invoices i
              INNER JOIN subscriptions s ON s.id = i.subscription_id
              WHERE i.gateway_invoice_id = ?
-             LIMIT 1'
+             LIMIT 1 FOR UPDATE'
         );
         $stmt->execute([$gatewayInvoiceId]);
     }
@@ -504,10 +504,56 @@ function viabixApplyBillingEvent($provider, $eventType, array $payload) {
     $subscriptionId = $invoice['subscription_uuid'];
     $paymentAmount = $paidAmount ?? (float) $invoice['valor_total'];
 
+    // Eventos distintos do provedor podem descrever o mesmo pagamento.
+    $status = $invoice['status'];
+    $allowed = [
+        'invoice.pending' => ['pendente'],
+        'invoice.failed' => ['pendente'],
+        'payment.failed' => ['pendente'],
+        'invoice.paid' => ['pendente', 'vencida'],
+        'payment.confirmed' => ['pendente', 'vencida'],
+        'subscription.activated' => ['pendente', 'vencida'],
+        'payment.refunded' => ['pendente', 'vencida', 'paga'],
+    ];
+    if (isset($allowed[$eventType]) && !in_array($status, $allowed[$eventType], true)) {
+        return [
+            'tenant_id' => $tenantId,
+            'subscription_id' => $subscriptionId,
+            'invoice_id' => (int) $invoice['id'],
+            'event_type' => $eventType,
+            'ignored' => true,
+            'reason' => 'Evento repetido ou incompatível com o estado atual da fatura.',
+        ];
+    }
+
     switch ($eventType) {
         case 'invoice.paid':
         case 'payment.confirmed':
         case 'subscription.activated':
+            if (round($paymentAmount, 2) < round((float) $invoice['valor_total'], 2)) {
+                throw new RuntimeException('Pagamento inferior ao valor da fatura.');
+            }
+            $stmt = $pdo->prepare(
+                "SELECT payload FROM subscription_events
+                 WHERE tenant_id = ? AND subscription_id = ? AND tipo_evento = 'checkout_created'
+                   AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.invoice_id')) = ?
+                 ORDER BY id DESC LIMIT 1"
+            );
+            $stmt->execute([$tenantId, $subscriptionId, (string) $invoice['id']]);
+            $checkout = $stmt->fetchColumn();
+            if ($checkout !== false) {
+                $order = json_decode($checkout, true, 512, JSON_THROW_ON_ERROR);
+                $plan = viabixFindPlan($order['plan_id'] ?? $order['plan_code'] ?? '');
+                if (!$plan || !in_array($order['cycle'] ?? '', ['mensal', 'anual'], true)) {
+                    throw new RuntimeException('Plano ou ciclo da fatura indisponível.');
+                }
+                $stmt = $pdo->prepare(
+                    'UPDATE subscriptions SET plan_id = ?, ciclo = ?, quantidade_usuarios_contratados = ?, valor_contratado = ?
+                     WHERE id = ? AND tenant_id = ?'
+                );
+                $stmt->execute([$plan['id'], $order['cycle'], $plan['limite_usuarios'] ?? 999,
+                    $invoice['valor_total'], $subscriptionId, $tenantId]);
+            }
             $stmt = $pdo->prepare('UPDATE invoices SET status = ?, valor_pago = ?, pago_em = NOW(), updated_at = NOW() WHERE id = ?');
             $stmt->execute(['paga', $paymentAmount, $invoice['id']]);
 

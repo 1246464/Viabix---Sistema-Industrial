@@ -383,6 +383,8 @@
             }
         }
     </style>
+    <link href="assets/css/historico-mensal.css" rel="stylesheet">
+    <script src="assets/js/historico-mensal.js"></script>
 </head>
 <body>
     <header class="top-bar">
@@ -438,6 +440,12 @@
             Conferindo banco, sessão, ANVI, projetos e dashboard.
         </div>
 
+        <section class="monthly-panel" id="monthlyPanel" hidden>
+            <h2>Previsto na ANVI e realizado mês a mês</h2>
+            <label for="monthlyRevision">Projeto e revisão da ANVI</label>
+            <select id="monthlyRevision"></select>
+            <div id="diagnosisMonthly"></div>
+        </section>
         <section class="checks-grid" id="checksGrid" hidden></section>
 
         <section class="recommendations" id="recommendationsPanel" hidden>
@@ -515,7 +523,7 @@
             return `
                 <div class="details-list">
                     ${entries.map(([key, value]) => `
-                        <span class="detail-chip">${escapeHtml(key)}: ${escapeHtml(formatDetailValue(value))}</span>
+                        <span class="detail-chip">${escapeHtml(key.replaceAll('_', ' '))} · ${escapeHtml(formatDetailValue(value))}</span>
                     `).join('')}
                 </div>
             `;
@@ -641,6 +649,7 @@
             const grid = document.getElementById('checksGrid');
             const panel = document.getElementById('recommendationsPanel');
 
+            document.getElementById('monthlyPanel').hidden = true;
             button.disabled = true;
             loading.hidden = false;
             grid.hidden = true;
@@ -663,6 +672,8 @@
                 }
 
                 setSummary(data);
+                document.getElementById('monthlyPanel').hidden = false;
+                window.ViabixHistorico.loadDiagnosis();
                 renderChecks(data.checks || []);
                 renderRecommendations(data.recommendations || []);
                 renderRecentErrors(data.recent_errors || []);

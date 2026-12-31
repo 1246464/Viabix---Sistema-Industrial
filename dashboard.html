@@ -759,6 +759,7 @@
             }
         }
     </style>
+    <link href="assets/css/equipe.css" rel="stylesheet">
 </head>
 <body>
     <div class="top-bar">
@@ -772,7 +773,7 @@
                 <i class="fas fa-shield-halved"></i>
                 Admin SaaS
             </a>
-            <a href="billing.html" class="billing-btn">
+            <a href="billing.html" id="billingButton" class="billing-btn" style="display:none">
                 <i class="fas fa-wallet"></i>
                 Billing
             </a>
@@ -792,6 +793,11 @@
                 <p>Priorize ANVIs, projetos e riscos antes de entrar nos módulos.</p>
             </div>
             <div class="quick-actions">
+                <a class="quick-action" href="seguranca.html">Segurança da conta</a>
+                <a class="quick-action" id="integrationsLink" href="integracoes.html" style="display:none">Integrações e relatórios</a>
+                <button type="button" id="manageTeam" class="quick-action" aria-haspopup="dialog" hidden>
+                    <i class="fas fa-users-cog"></i> Gerenciar usuários
+                </button>
                 <a href="anvi.html" class="quick-action" id="quickNewAnvi">
                     <i class="fas fa-plus"></i>
                     Nova ANVI
@@ -1021,8 +1027,38 @@
         </div>
     </div>
 
+    <dialog id="team" aria-labelledby="teamTitle">
+        <header>
+            <div><span id="teamAccount"></span><h2 id="teamTitle">Gerenciar usuários</h2></div>
+            <button type="button" id="teamClose" aria-label="Fechar">×</button>
+        </header>
+        <section>
+            <div class="team-bar">
+                <div><strong id="teamQuota"></strong><p id="teamHint"></p></div>
+                <button id="teamNew" type="button" class="team-primary" disabled>+ Novo usuário</button>
+            </div>
+            <p id="teamNotice" role="status" aria-live="polite"></p>
+            <form id="teamForm" hidden>
+                <h3 id="teamEditTitle">Novo usuário</h3>
+                <div class="team-fields">
+                    <label>Nome completo<input name="nome" maxlength="100" autocomplete="off" required></label>
+                    <label>E-mail de acesso<input name="email" type="email" maxlength="160" autocomplete="off" required></label>
+                    <label>Perfil<select name="nivel">
+                        <option value="visitante">Leitor</option>
+                        <option value="usuario">Editor</option>
+                        <option value="admin">Administrador da conta</option>
+                    </select></label>
+                    <label>Senha<input name="senha" type="password" minlength="8" maxlength="72" autocomplete="new-password"></label>
+                </div>
+                <p id="roleHint"></p>
+                <div class="team-actions"><button id="teamCancel" type="button">Cancelar</button><button type="submit" class="team-primary">Salvar usuário</button></div>
+            </form>
+            <div id="teamList"></div>
+        </section>
+    </dialog>
+    <script src="assets/js/equipe.js" defer></script>
     <script src="js/anvi-api-core.js?v=20260615-1245"></script>
-    <script src="assets/js/dashboard-home.js?v=20261012" defer></script>
+    <script src="assets/js/dashboard-home.js?v=20261231" defer></script>
     <script src="chat-widget.js"></script>
 <script src="assets/js/cookie-notice.js" defer></script>
 </body>

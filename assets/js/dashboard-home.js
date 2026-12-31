@@ -17,13 +17,12 @@ async function verificarSessao() {
             document.getElementById('userName').textContent = data.nome || data.usuario;
             aplicarPermissoesDePlano(data.features || {});
 
-            // Mostrar botão Admin SaaS APENAS para admins
-            const isAdmin = data.user?.nivel === 'admin' || data.user?.role === 'admin';
-            if (isAdmin) {
-                document.getElementById('adminButton').style.display = 'inline-flex';
-            } else {
-                document.getElementById('adminButton').style.display = 'none';
-            }
+            const isAdmin = data.user?.nivel === 'admin';
+            document.getElementById('adminButton').style.display = data.user?.admin_saas ? 'inline-flex' : 'none';
+            document.getElementById('billingButton').style.display = isAdmin ? 'inline-flex' : 'none';
+            if (isAdmin) window.ativarEquipe();
+            if (isAdmin && data.features?.api) document.getElementById("integrationsLink").style.display = "inline-flex";
+            if (data.user?.nivel === 'visitante') document.getElementById('quickNewAnvi').style.display = 'none';
 
             const tenantBadge = document.getElementById('tenantBadge');
             if (data.tenant && (data.tenant.nome || data.subscription?.plano_nome)) {

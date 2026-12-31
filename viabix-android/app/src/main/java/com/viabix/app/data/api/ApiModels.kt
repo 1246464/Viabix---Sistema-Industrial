@@ -197,7 +197,7 @@ fun Response<*>.friendlyError(fallback: String): String {
         401 -> "Sua sessão expirou. Entre novamente."
         403 -> "Sua conta não tem permissão para esta ação."
         404 -> "O registro solicitado não foi encontrado."
-        409 -> "Já existe um registro com esses dados."
+        409 -> null // O servidor distingue registro duplicado de edição concorrente.
         in 500..599 -> "O servidor está temporariamente indisponível."
         else -> null
     }
@@ -210,7 +210,7 @@ fun Response<*>.friendlyError(fallback: String): String {
             .firstOrNull { it.isNotBlank() }
     }.getOrNull()
 
-    return serverMessage ?: fallback
+    return serverMessage ?: if (code() == 409) "Conflito ao salvar. Recarregue os dados." else fallback
 }
 
 fun Throwable.friendlyConnectionError(action: String): String = when (this) {
@@ -219,3 +219,12 @@ fun Throwable.friendlyConnectionError(action: String): String = when (this) {
     is SSLException -> "Não foi possível estabelecer uma conexão segura."
     else -> "Falha de conexão ao $action."
 }
+
+data class TeamMember(
+    val id: String, val nome: String, val email: String?, val nivel: String,
+    val ativo: Int, val protegido: Boolean
+)
+data class TeamQuota(val plan_name: String?, val used: Int, val limit: Int?, val allowed: Boolean)
+data class TeamResponse(val empresa: String?, val quota: TeamQuota, val usuarios: List<TeamMember>)
+data class TeamEdit(val nome: String, val email: String, val nivel: String, val senha: String, val id: String? = null)
+data class TeamStatus(val id: String, val ativo: Int)

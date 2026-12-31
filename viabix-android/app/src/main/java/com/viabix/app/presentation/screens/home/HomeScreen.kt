@@ -32,6 +32,9 @@ import javax.inject.Inject
 class HomeScreenViewModel @Inject constructor(
     private val tokenManager: TokenManager
 ) : ViewModel() {
+    private val _admin = MutableStateFlow(false)
+    val admin: StateFlow<Boolean> = _admin
+
     private val _userName = MutableStateFlow("Usuário")
     val userName: StateFlow<String> = _userName
     
@@ -43,11 +46,12 @@ class HomeScreenViewModel @Inject constructor(
 
     init {
         loadUserData()
-        loadDashboard()
+
     }
 
     private fun loadUserData() {
         viewModelScope.launch {
+            _admin.value = tokenManager.getUserLevel() in setOf("admin", "owner", "suporte")
             _userName.value = tokenManager.getUserName() ?: "Usuário"
             _userLogin.value = tokenManager.getUserLogin() ?: "admin"
         }
@@ -151,12 +155,15 @@ fun HomeScreen(
     onNavigateToViabilidade: () -> Unit,
     onNavigateToANVI: () -> Unit,
     onNavigateToProjetos: () -> Unit,
+    onTeam: () -> Unit,
     onNavigateToFaturamento: () -> Unit = {},
     onNavigateAction: (String) -> Unit = {}
 ) {
+    val admin by viewModel.admin.collectAsState()
     val userName by viewModel.userName.collectAsState()
     val userLogin by viewModel.userLogin.collectAsState()
     val dashboardState by viewModel.dashboardState.collectAsState()
+    LaunchedEffect(Unit) { viewModel.loadDashboard() }
 
     val primaryGreen = Color(0xFF0a3d2e)
     val lightGray = Color(0xFFF8F8F8)
@@ -266,7 +273,8 @@ fun HomeScreen(
                 QuickActionsCard(
                     onOpenAnvi = onNavigateToANVI,
                     onOpenProjetos = onNavigateToProjetos,
-                    onOpenBilling = onNavigateToFaturamento,
+                    onOpenBilling = if (admin) onNavigateToFaturamento else null,
+                    onTeam = onTeam,
                     onRefresh = viewModel::loadDashboard
                 )
             }
@@ -304,7 +312,7 @@ fun HomeScreen(
                 )
             }
 
-            item {
+            if (admin) item {
                 ModuleCardWithFeatures(
                     title = "Faturamento e SaaS",
                     description = "Gestão de Planos, Billing e Informações de Assinatura",
@@ -322,7 +330,8 @@ fun HomeScreen(
 fun QuickActionsCard(
     onOpenAnvi: () -> Unit,
     onOpenProjetos: () -> Unit,
-    onOpenBilling: () -> Unit,
+    onOpenBilling: (() -> Unit)?,
+    onTeam: () -> Unit,
     onRefresh: () -> Unit
 ) {
     Card(
@@ -336,7 +345,7 @@ fun QuickActionsCard(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                "Acoes rapidas",
+                "Ações rápidas",
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Bold,
                 color = Color(0xFF0a3d2e)
@@ -347,6 +356,9 @@ fun QuickActionsCard(
                 color = Color.Gray
             )
 
+            if (onOpenBilling != null) OutlinedButton(onClick = onTeam, modifier = Modifier.fillMaxWidth()) {
+                Text("Gerenciar usuários")
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -369,7 +381,7 @@ fun QuickActionsCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                QuickActionButton(
+                if (onOpenBilling != null) QuickActionButton(
                     label = "Faturamento",
                     icon = "💳",
                     onClick = onOpenBilling,

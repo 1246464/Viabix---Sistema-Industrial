@@ -898,9 +898,9 @@ function showProjectsModal(projectsList, title, taskKey = null) {
         tableHTML += `
                 <td>${project.projectLeader || '-'}</td>
                 <td>
-                    <button class="btn btn-primary btn-sm" onclick="editProject(${project.id})">
+                    ${!isVisualizador ? `<button class="btn btn-primary btn-sm" onclick="editProject(${project.id})">
                         <i class="fas fa-edit"></i>
-                    </button>
+                    </button>` : ''}
                     <button class="btn btn-chart btn-sm" onclick="showTimeline(${project.id})">
                         <i class="fas fa-calendar-alt"></i>
                     </button>

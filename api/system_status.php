@@ -143,7 +143,8 @@ try {
     ]);
 
     $requiredTables = [
-        'tenants' => ['id', 'nome', 'ativo'],
+        'tenants' => ['id', viabixHasColumn('tenants','nome_fantasia') ? 'nome_fantasia' : 'nome',
+            viabixHasColumn('tenants','status') ? 'status' : 'ativo'],
         'usuarios' => ['id', 'tenant_id', 'login', 'nome', 'senha', 'nivel', 'ativo'],
         'anvis' => ['id', 'tenant_id', 'numero', 'revisao', 'cliente', 'projeto', 'produto', 'dados', 'projeto_id'],
         'projetos' => ['id', 'tenant_id', 'dados', 'created_at', 'updated_at'],
@@ -247,6 +248,21 @@ try {
             'tabela_projetos' => viabixHasTable('projetos'),
         ]
     );
+
+    if ($tenantId && !isset($missingSchema['anvis']) && !isset($missingSchema['projetos'])) {
+        require_once __DIR__ . '/lib/carteira_anvi.php';
+        try {
+            $metrics = viabixCarteira($pdo, $tenantId, true);
+            $level = $metrics['vinculos_inconsistentes'] || $metrics['clientes_divergentes']
+                ? 'error' : (array_sum(array_filter($metrics, 'is_int')) ? 'warning' : 'ok');
+            viabixStatusAdd($checks, $summary, $overallStatus, 'integracao', 'ANVI e execução dos projetos',
+                $level, $level === 'ok' ? 'Consulta concluída sem divergências nos registros existentes.'
+                : 'Confira os vínculos, clientes e medições pendentes no Controle de Projetos.', $metrics);
+        } catch (Throwable $e) {
+            viabixStatusAdd($checks, $summary, $overallStatus, 'integracao', 'ANVI e execução dos projetos',
+                'error', 'Não foi possível comparar os dados da empresa.');
+        }
+    }
 
     $logsPath = realpath(__DIR__ . '/../logs') ?: (__DIR__ . '/../logs');
     $recentErrors = viabixStatusRecentErrors();

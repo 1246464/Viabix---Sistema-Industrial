@@ -30,6 +30,7 @@ ini_set('error_log', __DIR__ . '/../logs/error_api_mysql.log');
 try {
     require_once __DIR__ . '/../api/config.php';
 
+    require_once __DIR__ . '/../api/lib/projeto_integracao.php';
     $authenticatedUser = function_exists('viabixGetAuthenticatedUser') ? viabixGetAuthenticatedUser() : null;
     if (!$authenticatedUser) {
         http_response_code(401);
@@ -48,18 +49,14 @@ try {
         $_SESSION['tenant_id'] = $authenticatedUser['tenant_id'] ?? null;
     }
 
-    require_once __DIR__ . '/config.php';
-
-    $pdo = getConnection();
-    $tenantId = getCurrentTenantId();
+    $tenantId = $authenticatedUser['tenant_id'] ?? viabixCurrentTenantId();
     $permissionUser = viabixPermissionContext($authenticatedUser);
-    $tenantAwareProjects = tenantFilterEnabled($pdo, 'projetos');
-    $tenantAwareLeaders = tenantFilterEnabled($pdo, 'lideres');
-    $tenantAwareChanges = tenantFilterEnabled($pdo, 'mudancas');
+    $tenantAwareProjects = viabixHasColumn('projetos', 'tenant_id');
+    $tenantAwareLeaders = viabixHasColumn('lideres', 'tenant_id');
 
     // Registra mudanças para sincronização em tempo real via SSE
     function registrarMudanca($pdo, $tipo, $itemId, $tenantId = null) {
-        if ($tenantId && schemaHasColumn($pdo, 'mudancas', 'tenant_id')) {
+        if ($tenantId && viabixHasColumn('mudancas', 'tenant_id')) {
             $stmt = $pdo->prepare("INSERT INTO mudancas (tenant_id, tipo, item_id) VALUES (?, ?, ?)");
             $stmt->execute([$tenantId, $tipo, $itemId]);
         } else {
@@ -72,31 +69,6 @@ try {
         if ($lastChangeId > 0 && $lastChangeId % 50 === 0) {
             $pdo->exec("DELETE FROM mudancas WHERE id < (SELECT MAX(id) - 1000 FROM (SELECT id FROM mudancas) AS m)");
         }
-    }
-
-    function vincularAnviSelecionadaAoProjeto($pdo, $projectData, $projectId, $tenantId = null) {
-        $anviId = trim((string)($projectData['anviId'] ?? ($projectData['sourceContext']['anviId'] ?? '')));
-        if ($anviId === '' || $projectId <= 0 || !schemaHasColumn($pdo, 'anvis', 'projeto_id')) {
-            return;
-        }
-
-        $sql = "UPDATE anvis SET projeto_id = ?";
-        $params = [$projectId];
-
-        if (schemaHasColumn($pdo, 'anvis', 'atualizado_por') && !empty($_SESSION['user_id'])) {
-            $sql .= ", atualizado_por = ?";
-            $params[] = $_SESSION['user_id'];
-        }
-
-        $sql .= " WHERE id = ?";
-        $params[] = $anviId;
-
-        if ($tenantId && schemaHasColumn($pdo, 'anvis', 'tenant_id')) {
-            $sql .= " AND tenant_id = ?";
-            $params[] = $tenantId;
-        }
-
-        $pdo->prepare($sql)->execute($params);
     }
 
     function registrarAcaoProjeto($userId, $action, $details, $projectId = null) {
@@ -147,7 +119,6 @@ try {
     }
     if (in_array($action, ['saveProject', 'deleteProject', 'saveLeader', 'deleteLeader'], true)) {
         viabixRequireTenantScopedTable('mudancas', $tenantId);
-        $tenantAwareChanges = true;
     }
 
     // Requisições autenticadas por cookie precisam de CSRF. O app nativo usa
@@ -220,10 +191,11 @@ try {
 
             $projects = [];
             while ($row = $stmt->fetch(PDO::FETCH_ASSOC)) {
-                $dados = json_decode($row['dados'], true);
+                $dados = projetoDados($row);
                 if (!is_array($dados)) {
                     $dados = [];
                 }
+                $dados['projectVersion'] = (int) ($dados['projectVersion'] ?? 0);
                 $dados['id'] = (int)$row['id'];
                 $dados['created_at'] = $row['created_at'] ?? null;
                 $dados['updated_at'] = $row['updated_at'] ?? null;
@@ -249,7 +221,7 @@ try {
             }
 
             $stmt = $pdo->prepare(
-                'SELECT id, dados, created_at, updated_at
+                'SELECT *
                  FROM projetos
                  WHERE id = ? AND tenant_id = ?
                  LIMIT 1'
@@ -262,10 +234,11 @@ try {
                 break;
             }
 
-            $project = json_decode($row['dados'], true);
+            $project = projetoDados($row);
             if (!is_array($project)) {
                 $project = [];
             }
+            $project['projectVersion'] = (int) ($project['projectVersion'] ?? 0);
             $project['id'] = (int)$row['id'];
             $project['created_at'] = $row['created_at'] ?? null;
             $project['updated_at'] = $row['updated_at'] ?? null;
@@ -276,7 +249,7 @@ try {
         case 'saveProject':
             $data = json_decode($_POST['project'] ?? '', true);
 
-            if (!$data) {
+            if (!is_array($data) || !$data) {
                 echo json_encode([
                     'success' => false,
                     'message' => 'Dados inválidos'
@@ -284,74 +257,62 @@ try {
                 break;
             }
 
-            $clientUpdatedAt = $data['updated_at'] ?? null;
-
-            // Remover campos de data que são gerenciados pelo MySQL
-            unset($data['created_at']);
-            unset($data['updated_at']);
-
-            $json = json_encode($data, JSON_UNESCAPED_UNICODE);
-
-            if (!empty($data['id'])) {
-                $id = (int)$data['id'];
-                if ($clientUpdatedAt) {
-                    $versionStmt = $pdo->prepare(
-                        'SELECT updated_at FROM projetos WHERE id = ? AND tenant_id = ? LIMIT 1'
-                    );
-                    $versionStmt->execute([$id, $tenantId]);
-                    $currentUpdatedAt = $versionStmt->fetchColumn();
-                    if ($currentUpdatedAt && (string)$currentUpdatedAt !== (string)$clientUpdatedAt) {
-                        http_response_code(409);
-                        echo json_encode([
-                            'success' => false,
-                            'message' => 'O projeto foi atualizado por outro usuário. Recarregue os dados antes de salvar.',
-                        ], JSON_UNESCAPED_UNICODE);
-                        break;
-                    }
-                }
-                if ($tenantAwareProjects) {
-                    $stmt = $pdo->prepare("UPDATE projetos SET dados=? WHERE id=? AND tenant_id=?");
-                    $stmt->execute([$json, $id, $tenantId]);
-                } else {
-                    $stmt = $pdo->prepare("UPDATE projetos SET dados=? WHERE id=?");
-                    $stmt->execute([$json, $id]);
-                }
-                registrarMudanca($pdo, 'projeto_atualizado', $id, $tenantId);
-                vincularAnviSelecionadaAoProjeto($pdo, $data, $id, $tenantId);
-                registrarAcaoProjeto(
-                    $_SESSION['user_id'] ?? null,
-                    'salvar_projeto',
-                    'Atualizou projeto #' . $id . ': ' . ($data['projectName'] ?? 'Sem nome'),
-                    (string)$id
-                );
-                echo json_encode([
-                    'success' => true,
-                    'message' => 'Projeto atualizado',
-                    'updatedId' => $id
-                ]);
-            } else {
-                if ($tenantAwareProjects) {
-                    $stmt = $pdo->prepare("INSERT INTO projetos (tenant_id, dados) VALUES (?, ?)");
-                    $stmt->execute([$tenantId, $json]);
-                } else {
-                    $stmt = $pdo->prepare("INSERT INTO projetos (dados) VALUES (?)");
-                    $stmt->execute([$json]);
-                }
-                $insertId = (int)$pdo->lastInsertId();
-                registrarMudanca($pdo, 'projeto_criado', $insertId, $tenantId);
-                vincularAnviSelecionadaAoProjeto($pdo, $data, $insertId, $tenantId);
-                registrarAcaoProjeto(
-                    $_SESSION['user_id'] ?? null,
-                    'criar_projeto',
-                    'Criou projeto #' . $insertId . ': ' . ($data['projectName'] ?? 'Sem nome'),
-                    (string)$insertId
-                );
-                echo json_encode([
-                    'success' => true,
-                    'message' => 'Projeto salvo',
-                    'insertId' => $insertId
-                ]);
+            $name = trim((string) ($data['projectName'] ?? ''));
+            if ($name === '') {
+                http_response_code(422);
+                echo json_encode(['success' => false, 'message' => 'Informe o nome do projeto.']);
+                break;
             }
+
+            $id = (int) ($data['id'] ?? 0);
+            $editing = !empty($data['id']);
+            $pdo->beginTransaction();
+            if ($editing) {
+                $stmt = $pdo->prepare('SELECT * FROM projetos WHERE id = ? AND tenant_id = ? FOR UPDATE');
+                $stmt->execute([$id, $tenantId]);
+                $current = $stmt->fetch(PDO::FETCH_ASSOC);
+                if (!$current) {
+                    $pdo->rollBack();
+                    http_response_code(404);
+                    echo json_encode(['success' => false, 'message' => 'Projeto não encontrado.']);
+                    break;
+                }
+                $stored = projetoDados($current);
+                if (!array_key_exists('anviId', $data) && !array_key_exists('anviNumber', $data)) {
+                    $data['anviId'] = projetoAnviId($stored);
+                }
+                if ((!empty($data['updated_at']) && $data['updated_at'] !== $current['updated_at'])
+                    || (isset($data['projectVersion']) && $data['projectVersion'] !== ($stored['projectVersion'] ?? 0))) {
+                    $pdo->rollBack();
+                    http_response_code(409);
+                    echo json_encode(['success' => false, 'message' => 'Projeto alterado por outro usuário. Recarregue antes de salvar.']);
+                    break;
+                }
+            }
+
+            projetoSalvarMedicao($data, $stored ?? []);
+            // O timestamp do banco só distingue segundos. A versão distingue edições no mesmo segundo.
+            $data['projectVersion'] = (int) ($stored['projectVersion'] ?? 0) + 1;
+            unset($data['created_at'], $data['updated_at']);
+            $id = projetoGravar($pdo, $tenantId, $id, $data, $authenticatedUser['id']);
+            registrarMudanca($pdo, $editing ? 'projeto_atualizado' : 'projeto_criado', $id, $tenantId);
+            $stmt = $pdo->prepare('SELECT updated_at FROM projetos WHERE id = ? AND tenant_id = ?');
+            $stmt->execute([$id, $tenantId]);
+            $updatedAt = $stmt->fetchColumn();
+            $pdo->commit();
+
+            registrarAcaoProjeto($authenticatedUser['id'], $editing ? 'salvar_projeto' : 'criar_projeto',
+                ($editing ? 'Atualizou' : 'Criou') . " projeto #{$id}: {$name}", (string) $id);
+            echo json_encode([
+                'success' => true,
+                'message' => $editing ? 'Projeto atualizado' : 'Projeto salvo',
+                ($editing ? 'updatedId' : 'insertId') => $id,
+                'updated_at' => $updatedAt,
+                'projectVersion' => $data['projectVersion'],
+                'realizado' => $data['realizado'],
+                'historicoMensal' => $data['historicoMensal'],
+                'realizadoSemCompetencia' => $data['realizadoSemCompetencia'] ?? null,
+            ]);
             break;
 
         case 'deleteProject':
@@ -365,15 +326,13 @@ try {
                 break;
             }
             
-            if ($tenantAwareProjects) {
-                $stmt = $pdo->prepare("DELETE FROM projetos WHERE id=? AND tenant_id=?");
-                $stmt->execute([$id, $tenantId]);
-            } else {
-                $stmt = $pdo->prepare("DELETE FROM projetos WHERE id=?");
-                $stmt->execute([$id]);
-            }
+            $pdo->beginTransaction();
+            projetoSincronizarAnvi($pdo, $tenantId, $id, null);
+            $stmt = $pdo->prepare("DELETE FROM projetos WHERE id=? AND tenant_id=?");
+            $stmt->execute([$id, $tenantId]);
             $affected = $stmt->rowCount();
-            
+            if ($affected) armazenamentoAtualizar($tenantId,'projetos',(string)$id,true);
+            $pdo->commit();
             if ($affected > 0) {
                 registrarMudanca($pdo, 'projeto_excluido', $id, $tenantId);
                 registrarAcaoProjeto(
@@ -394,7 +353,7 @@ try {
         case 'saveLeader':
             $data = json_decode($_POST['leader'] ?? '', true);
 
-            if (!$data) {
+            if (!is_array($data) || !$data) {
                 echo json_encode([
                     'success' => false,
                     'message' => 'Dados inválidos'
@@ -501,7 +460,12 @@ try {
 
     // PDO closes automatically when $pdo goes out of scope
 
+} catch (ProjetoInvalido $e) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
+    http_response_code($e->getCode());
+    echo json_encode(['sucesso' => false, 'success' => false, 'message' => $e->getMessage(), 'erro' => $e->getMessage()]);
 } catch (Throwable $e) {
+    if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
     $errorId = function_exists('viabixGenerateErrorId')
         ? viabixGenerateErrorId('proj')
         : ('proj_' . date('Ymd_His') . '_' . substr(sha1($e->getMessage()), 0, 8));

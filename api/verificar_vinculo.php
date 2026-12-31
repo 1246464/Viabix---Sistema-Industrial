@@ -22,6 +22,10 @@ if (!viabixHasTable('anvis') || !viabixHasTable('projetos')) {
     exit;
 }
 
+require_once __DIR__ . '/lib/projeto_integracao.php';
+viabixRequireTenantScopedTable('anvis', $tenantId);
+viabixRequireTenantScopedTable('projetos', $tenantId);
+
 function viabixTenantWhere($tableName, &$params, $tenantId) {
     if (viabixHasColumn($tableName, 'tenant_id') && $tenantId) {
         $params[] = $tenantId;
@@ -60,42 +64,13 @@ function viabixAnviSelectList() {
 function viabixProjectSelectList() {
     $columns = [
         'id',
+        viabixSelectColumn('projetos', 'anvi_id', 'NULL'),
         viabixSelectColumn('projetos', 'dados', "'{}'"),
         viabixSelectColumn('projetos', 'created_at', 'NULL'),
         viabixSelectColumn('projetos', 'updated_at', 'NULL'),
     ];
 
     return implode(', ', $columns);
-}
-
-function viabixEstimateProjectProgress($data) {
-    if (isset($data['progresso']) && is_numeric($data['progresso'])) {
-        return max(0, min(100, (int) $data['progresso']));
-    }
-
-    if (isset($data['progress']) && is_numeric($data['progress'])) {
-        return max(0, min(100, (int) $data['progress']));
-    }
-
-    $tasks = $data['tasks'] ?? [];
-    if (!is_array($tasks) || count($tasks) === 0) {
-        return 0;
-    }
-
-    $total = 0;
-    $done = 0;
-    foreach ($tasks as $task) {
-        if (!is_array($task)) {
-            continue;
-        }
-
-        $total++;
-        if (!empty($task['executed']) || !empty($task['done']) || (($task['status'] ?? '') === 'concluido')) {
-            $done++;
-        }
-    }
-
-    return $total > 0 ? (int) round(($done / $total) * 100) : 0;
 }
 
 function viabixProjectPayload($row) {
@@ -109,7 +84,7 @@ function viabixProjectPayload($row) {
         'cliente' => (string) ($data['cliente'] ?? ''),
         'status' => (string) $status,
         'fase' => (string) ($data['fase'] ?? $status),
-        'progresso' => viabixEstimateProjectProgress($data),
+        'progresso' => projetoPrazos($data)['progresso'],
         'lider' => (string) ($data['projectLeader'] ?? $data['lider'] ?? ''),
         'codigo' => (string) ($data['codigo'] ?? ''),
         'updated_at' => $row['updated_at'] ?? null,
@@ -167,62 +142,20 @@ function viabixFindProjectById($projectId, $tenantId) {
     return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
 }
 
-function viabixFindProjectForAnvi($anvi, $tenantId) {
-    global $pdo;
-
-    if (!empty($anvi['projeto_id'])) {
-        $project = viabixFindProjectById((int) $anvi['projeto_id'], $tenantId);
-        if ($project) {
-            return $project;
-        }
-    }
-
-    $params = [(string) $anvi['id'], (string) $anvi['id']];
-    $sql = "SELECT " . viabixProjectSelectList() . "
-            FROM projetos
-            WHERE (
-                JSON_UNQUOTE(JSON_EXTRACT(dados, '$.anviId')) = ?
-                OR JSON_UNQUOTE(JSON_EXTRACT(dados, '$.sourceContext.anviId')) = ?
-            ";
-
-    if (!empty($anvi['numero'])) {
-        $params[] = (string) $anvi['numero'];
-        $sql .= " OR JSON_UNQUOTE(JSON_EXTRACT(dados, '$.anviNumber')) = ?";
-    }
-
-    $sql .= ')';
-    $sql .= viabixTenantWhere('projetos', $params, $tenantId);
-
-    $stmt = $pdo->prepare($sql . ' ORDER BY id DESC LIMIT 1');
-    $stmt->execute($params);
-
-    return $stmt->fetch(PDO::FETCH_ASSOC) ?: null;
-}
-
 function viabixFindAnviForProject($project, $tenantId) {
     global $pdo;
-
-    if (viabixHasColumn('anvis', 'projeto_id')) {
-        $params = [(int) $project['id']];
-        $sql = 'SELECT ' . viabixAnviSelectList() . ' FROM anvis WHERE projeto_id = ?';
-        $sql .= viabixTenantWhere('anvis', $params, $tenantId);
-
-        $stmt = $pdo->prepare($sql . ' LIMIT 1');
-        $stmt->execute($params);
-        $anvi = $stmt->fetch(PDO::FETCH_ASSOC);
-
-        if ($anvi) {
-            return $anvi;
-        }
+    $key = projetoAnviId(projetoDados($project));
+    if ($key !== '') {
+        $anvi = viabixFindAnviById($key, $tenantId);
+    } elseif (viabixHasColumn('anvis', 'projeto_id')) {
+        $stmt = $pdo->prepare('SELECT ' . viabixAnviSelectList() . ' FROM anvis WHERE tenant_id = ? AND projeto_id = ? LIMIT 2');
+        $stmt->execute([$tenantId, $project['id']]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        $anvi = count($rows) === 1 ? $rows[0] : null;
     }
-
-    $data = viabixDecodeProjectData($project);
-    $anviId = $data['anviId'] ?? null;
-    if (!$anviId) {
-        return null;
-    }
-
-    return viabixFindAnviById((string) $anviId, $tenantId);
+    if (empty($anvi)) return null;
+    $linked = projetoDaRevisao($pdo, $tenantId, $anvi);
+    return $linked && (int)$linked['id'] === (int)$project['id'] ? $anvi : null;
 }
 
 try {
@@ -237,7 +170,7 @@ try {
             exit;
         }
 
-        $project = viabixFindProjectForAnvi($anvi, $tenantId);
+        $project = projetoDaRevisao($pdo, $tenantId, $anvi);
         echo json_encode([
             'success' => true,
             'tem_vinculo' => (bool) $project,

@@ -5,6 +5,7 @@
  */
 
 require_once 'config.php';
+require_once __DIR__ . '/lib/anvi_financeiro.php';
 
 // Limpar qualquer saída anterior
 if (ob_get_level()) ob_clean();
@@ -55,29 +56,6 @@ viabixRequireTenantScopedTable('anvis', $tenant_id);
 $tenantAwareAnvis = true;
 $anvisHasDadosFinanceiros = viabixHasColumn('anvis', 'dados_financeiros');
 
-function viabixFloatValue($value): float
-{
-    if (is_numeric($value)) {
-        return (float) $value;
-    }
-
-    if (!is_string($value)) {
-        return 0.0;
-    }
-
-    $normalized = trim($value);
-    $normalized = str_replace(['R$', '%', 'meses', 'mes', 'peças', 'pecas', ' '], '', $normalized);
-    $normalized = str_replace('.', '', $normalized);
-    $normalized = str_replace(',', '.', $normalized);
-
-    return is_numeric($normalized) ? (float) $normalized : 0.0;
-}
-
-function viabixRoundMoney(float $value): float
-{
-    return round($value, 2);
-}
-
 function viabixEncodeJson($value, string $label): string
 {
     $json = json_encode($value, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
@@ -87,90 +65,6 @@ function viabixEncodeJson($value, string $label): string
     }
 
     return $json;
-}
-
-function viabixBuildFinancialSummary(array $input): array
-{
-    $financeiro = is_array($input['financeiro'] ?? null) ? $input['financeiro'] : [];
-    $indicadores = is_array($financeiro['indicadores'] ?? null) ? $financeiro['indicadores'] : [];
-    $custos = is_array($financeiro['custos'] ?? null) ? $financeiro['custos'] : [];
-    $receitas = is_array($financeiro['receitas'] ?? null) ? $financeiro['receitas'] : [];
-    $investimentos = is_array($financeiro['investimentos'] ?? null) ? $financeiro['investimentos'] : [];
-    $realizado = is_array($financeiro['realizado'] ?? null) ? $financeiro['realizado'] : [];
-    $config = is_array($input['configuracoes'] ?? null) ? $input['configuracoes'] : [];
-
-    $custoUnitario = viabixFloatValue($custos['custo_unitario'] ?? $indicadores['custo_total'] ?? 0);
-    $custoTotalMensal = viabixFloatValue($custos['custo_total_mensal'] ?? 0);
-    $precoSugerido = viabixFloatValue($receitas['preco_sugerido'] ?? $indicadores['preco_sugerido'] ?? 0);
-    $receitaMensal = viabixFloatValue($receitas['receita_mensal'] ?? 0);
-    $lucroLiquidoMensal = viabixFloatValue($receitas['lucro_liquido_mensal'] ?? 0);
-    $investimentoTotal = viabixFloatValue($investimentos['investimento_total'] ?? $indicadores['investimento_total'] ?? 0);
-    $volumeMensal = viabixFloatValue($input['volumeMensal'] ?? ($input['informacoesBasicas']['monthlyVolume'] ?? 0));
-
-    if ($custoTotalMensal <= 0 && $custoUnitario > 0 && $volumeMensal > 0) {
-        $custoTotalMensal = $custoUnitario * $volumeMensal;
-    }
-    if ($receitaMensal <= 0 && $precoSugerido > 0 && $volumeMensal > 0) {
-        $receitaMensal = $precoSugerido * $volumeMensal;
-    }
-
-    $margemEsperada = viabixFloatValue($indicadores['margem_esperada_pct'] ?? $indicadores['margem_liquida_pct'] ?? 0);
-    if ($margemEsperada == 0.0 && $receitaMensal > 0 && $lucroLiquidoMensal != 0.0) {
-        $margemEsperada = ($lucroLiquidoMensal / $receitaMensal) * 100;
-    }
-
-    $roi = viabixFloatValue($indicadores['roi_pct'] ?? $financeiro['roi_esperado_pct'] ?? 0);
-    if ($roi == 0.0 && $investimentoTotal > 0 && $lucroLiquidoMensal != 0.0) {
-        $roi = ($lucroLiquidoMensal * 12 / $investimentoTotal) * 100;
-    }
-
-    $payback = viabixFloatValue($indicadores['payback_meses'] ?? $financeiro['payback_meses'] ?? 0);
-    if ($payback == 0.0 && $lucroLiquidoMensal > 0 && $investimentoTotal > 0) {
-        $payback = $investimentoTotal / $lucroLiquidoMensal;
-    }
-
-    $custoReal = viabixFloatValue($realizado['custo_real'] ?? $financeiro['custo_real'] ?? 0);
-    $desvioValor = $custoReal > 0 ? $custoReal - $custoTotalMensal : viabixFloatValue($indicadores['desvio_estimado_realizado_valor'] ?? 0);
-    $desvioPct = $custoReal > 0 && $custoTotalMensal > 0
-        ? (($custoReal - $custoTotalMensal) / $custoTotalMensal) * 100
-        : viabixFloatValue($indicadores['desvio_estimado_realizado_pct'] ?? 0);
-
-    $alertas = [];
-    if ($margemEsperada > 0 && $margemEsperada < 10) {
-        $alertas[] = ['tipo' => 'margem_baixa', 'severidade' => 'critico', 'mensagem' => 'Margem líquida abaixo de 10%'];
-    } elseif ($margemEsperada > 0 && $margemEsperada < 15) {
-        $alertas[] = ['tipo' => 'margem_atencao', 'severidade' => 'atencao', 'mensagem' => 'Margem líquida abaixo do recomendado'];
-    }
-    if ($roi > 0 && $roi < 20) {
-        $alertas[] = ['tipo' => 'roi_baixo', 'severidade' => 'atencao', 'mensagem' => 'ROI anual abaixo de 20%'];
-    }
-    if ($payback > 24) {
-        $alertas[] = ['tipo' => 'payback_longo', 'severidade' => 'atencao', 'mensagem' => 'Payback acima de 24 meses'];
-    }
-    if ($desvioPct > 10) {
-        $alertas[] = ['tipo' => 'desvio_custo', 'severidade' => $desvioPct > 25 ? 'critico' : 'atencao', 'mensagem' => 'Custo realizado acima do estimado'];
-    }
-
-    return [
-        'schema_version' => 1,
-        'moeda' => 'BRL',
-        'volume_mensal' => viabixRoundMoney($volumeMensal),
-        'custo_unitario' => viabixRoundMoney($custoUnitario),
-        'custo_total' => viabixRoundMoney($custoTotalMensal),
-        'preco_sugerido' => viabixRoundMoney($precoSugerido),
-        'receita_mensal' => viabixRoundMoney($receitaMensal),
-        'lucro_liquido_mensal' => viabixRoundMoney($lucroLiquidoMensal),
-        'investimento_total' => viabixRoundMoney($investimentoTotal),
-        'margem_esperada_pct' => round($margemEsperada, 2),
-        'roi_esperado_pct' => round($roi, 2),
-        'payback_meses' => round($payback, 2),
-        'desvio_estimado_realizado_valor' => viabixRoundMoney($desvioValor),
-        'desvio_estimado_realizado_pct' => round($desvioPct, 2),
-        'margem_lucro_markup_pct' => round(viabixFloatValue($config['margemLucroMarkup'] ?? 0), 2),
-        'alertas' => $alertas,
-        'riscos_identificados' => array_column($alertas, 'mensagem'),
-        'calculado_em' => date('c'),
-    ];
 }
 
 function viabixSaveFinancialSummary(PDO $pdo, string $tenantId, string $anviId, string $numero, string $revisao, array $summary): void
@@ -277,6 +171,10 @@ function viabixBuildAnviUpdate(PDO $pdo, array $values, string $id, ?string $ten
         $params[] = $tenantId;
     }
 
+    if (isset($values['versao']) && viabixHasColumn('anvis', 'versao')) {
+        $sql .= ' AND versao = ?';
+        $params[] = $values['versao'] - 1;
+    }
     return ['sql' => $sql, 'params' => $params];
 }
 
@@ -338,9 +236,11 @@ try {
                 
                 // Mesclar com os metadados
                 if (is_array($dadosCompletos)) {
-                    $anvi = array_merge($anvi, $dadosCompletos);
+                    // O banco é a fonte da identidade, da versão e dos vínculos.
+                    $anvi += $dadosCompletos;
                 }
                 
+                unset($anvi['dados'], $anvi['force'], $anvi['operacao']);
                 echo json_encode($anvi);
                 
             } else {
@@ -348,6 +248,9 @@ try {
                 $page  = max(1, (int)($_GET['page'] ?? 1));
                 $limit = min(100, max(1, (int)($_GET['limit'] ?? 50)));
                 $offset = ($page - 1) * $limit;
+                // A busca percorre as páginas sem transportar desenhos e tabelas.
+                $listFields = 'id, numero, revisao, cliente, projeto, produto, data_anvi, status, data_atualizacao, data_criacao';
+                if (viabixHasColumn('anvis','projeto_id')) $listFields .= ', projeto_id';
 
                 if ($tenantAwareAnvis) {
                     $countStmt = $pdo->prepare("SELECT COUNT(*) FROM anvis WHERE tenant_id = ?");
@@ -355,15 +258,15 @@ try {
                     $total = (int)$countStmt->fetchColumn();
 
                     $stmt = $pdo->prepare(
-                        "SELECT * FROM anvis
+                        "SELECT $listFields FROM anvis
                          WHERE tenant_id = ?
-                         ORDER BY data_atualizacao DESC
+                         ORDER BY data_atualizacao DESC, id DESC
                          LIMIT ? OFFSET ?"
                     );
                     $stmt->execute([$tenant_id, $limit, $offset]);
                 } else {
                     $total = (int)$pdo->query("SELECT COUNT(*) FROM anvis")->fetchColumn();
-                    $stmt  = $pdo->prepare("SELECT * FROM anvis ORDER BY data_atualizacao DESC LIMIT ? OFFSET ?");
+                    $stmt  = $pdo->prepare("SELECT $listFields FROM anvis ORDER BY data_atualizacao DESC, id DESC LIMIT ? OFFSET ?");
                     $stmt->execute([$limit, $offset]);
                 }
 
@@ -416,11 +319,28 @@ try {
             $volume_mensal = intval($input['volumeMensal'] ?? 1000);
             $data_anvi = $input['dataANVI'] ?? date('Y-m-d');
             $status = $input['status'] ?? 'em-andamento';
-            $force = $input['force'] ?? false; // Flag para forçar substituição
-            
-            // Converter todos os dados para JSON
-            $dados_json = viabixEncodeJson($input, 'dados da ANVI');
+            $operacao = $input['operacao'] ?? null;
+            $versaoRecebida = $input['versao'] ?? null;
+            foreach (['dados','dados_financeiros','versao','operacao','force','tenant_id','projeto_id',
+                'bloqueado_por','bloqueado_em','criado_por','atualizado_por','data_criacao','data_atualizacao',
+                'volume_mensal','data_anvi','hash_conteudo','success','message','_csrf_token'] as $field) {
+                unset($input[$field]);
+            }
             $dados_financeiros = viabixBuildFinancialSummary($input);
+            if (isset($input['financeiro']['receitas']['lucro_liquido_mensal'])) {
+                $f = &$input['financeiro'];
+                $f['indicadores'] = array_replace($f['indicadores'] ?? [], [
+                    'margem_esperada_pct'=>$dados_financeiros['margem_esperada_pct'],
+                    'margem_liquida_pct'=>$dados_financeiros['margem_esperada_pct'],
+                    'roi_pct'=>$dados_financeiros['roi_esperado_pct'],
+                    'payback_meses'=>$dados_financeiros['payback_meses'],
+                    'custo_total'=>$dados_financeiros['custo_total'],
+                    'preco_sugerido'=>$dados_financeiros['preco_sugerido'],
+                ]);
+                $f['alertas'] = $dados_financeiros['alertas'];
+                unset($f);
+            }
+            $dados_json = viabixEncodeJson($input, 'dados da ANVI');
             $dados_financeiros_json = viabixEncodeJson($dados_financeiros, 'resumo financeiro da ANVI');
             
             // Calcular hash
@@ -438,8 +358,8 @@ try {
             }
             $duplicata = $stmt->fetch();
             
-            // Se existe duplicata e não foi forçado, perguntar ao usuário
-            if ($duplicata && $duplicata['id'] !== $id && !$force) {
+            // Uma nova ficha nunca substitui outra por número e revisão.
+            if ($duplicata && $duplicata['id'] !== $id) {
                 http_response_code(409); // Conflict
                 echo json_encode([
                     'success' => false,
@@ -456,7 +376,7 @@ try {
             }
             
             // Verificar se a ANVI já existe pelo ID
-            $existenteSelect = viabixHasColumn('anvis', 'versao') ? 'id, versao' : 'id, 1 AS versao';
+            $existenteSelect = 'numero, revisao, ' . (viabixHasColumn('anvis', 'versao') ? 'id, versao' : 'id, 1 AS versao');
             if (viabixHasColumn('anvis', 'bloqueado_por')) {
                 $existenteSelect .= ', bloqueado_por, bloqueado_em';
             } else {
@@ -488,20 +408,23 @@ try {
                 }
             }
 
-            if (
-                $existente
-                && array_key_exists('versao', $input)
-                && (int)$input['versao'] !== (int)$existente['versao']
-            ) {
+            if ((!$existente && $operacao === 'editar') || ($existente && (
+                $operacao === 'criar' || $existente['numero'] !== $numero || $existente['revisao'] !== $revisao
+            ))) {
+                http_response_code(409);
+                echo json_encode(['success'=>false, 'message'=>'A identidade da ANVI mudou. Abra a ficha correta ou crie outra revisão.']);
+                exit;
+            }
+            if ($existente && (!is_numeric($versaoRecebida) || (string)$versaoRecebida !== (string)$existente['versao'])) {
                 http_response_code(409);
                 echo json_encode([
                     'success' => false,
-                    'message' => 'A ANVI foi atualizada por outro usuário. Recarregue os dados antes de salvar.',
+                    'message' => 'Recarregue a ANVI antes de salvar. A versão enviada está ausente ou desatualizada.',
                     'current_version' => (int)$existente['versao'],
                 ], JSON_UNESCAPED_UNICODE);
                 exit;
             }
-            
+
             if ($existente) {
                 // Atualizar existente
                 $nova_versao = $existente['versao'] + 1;
@@ -524,10 +447,16 @@ try {
                     $updateValues['dados_financeiros'] = $dados_financeiros_json;
                 }
 
+                $pdo->beginTransaction();
                 $query = viabixBuildAnviUpdate($pdo, $updateValues, $id, $tenantAwareAnvis ? (string) $tenant_id : null);
                 $stmt = $pdo->prepare($query['sql']);
                 $stmt->execute($query['params']);
-                
+
+                if (!$stmt->rowCount() && viabixHasColumn('anvis','versao')) {
+                    $pdo->rollBack();
+                    http_response_code(409);
+                    exit(json_encode(['success'=>false, 'message'=>'Outra edição foi salva. Recarregue a ANVI.']));
+                }
                 $mensagem = 'ANVI atualizada com sucesso';
                 $versao_retorno = $nova_versao;
                 
@@ -579,6 +508,7 @@ try {
                     $insertValues['dados_financeiros'] = $dados_financeiros_json;
                 }
 
+                $pdo->beginTransaction();
                 $query = viabixBuildAnviInsert($pdo, $insertValues);
                 $stmt = $pdo->prepare($query['sql']);
                 $stmt->execute($query['params']);
@@ -599,6 +529,8 @@ try {
                 ]);
             }
             
+            armazenamentoAtualizar($tenant_id,'anvis',(string)$id);
+            $pdo->commit();
             // Registrar log
             try {
                 viabixLogActivity(
@@ -620,6 +552,7 @@ try {
             echo json_encode([
                 'success' => true,
                 'message' => $mensagem,
+                'id' => $id,
                 'versao' => $versao_retorno,
                 'warnings' => $avisos_salvamento
             ]);
@@ -763,6 +696,22 @@ try {
             }
             $dados = $stmt->fetch();
             
+            // Uma revisão em uso precisa ser desvinculada antes da exclusão.
+            if ($tenantAwareAnvis && viabixHasTable('projetos')) {
+                require_once __DIR__ . '/lib/projeto_integracao.php';
+                $pdo->beginTransaction();
+                $lock = $pdo->prepare('SELECT * FROM anvis WHERE id = ? AND tenant_id = ? FOR UPDATE');
+                $lock->execute([$id, $tenant_id]);
+                $revision = $lock->fetch(PDO::FETCH_ASSOC);
+                $linked = $pdo->prepare('SELECT id FROM projetos WHERE tenant_id = ? AND ' . projetoChaveSql() . ' = ? LIMIT 1');
+                $linked->execute([$tenant_id, $id]);
+                if (!empty($revision['projeto_id']) || $linked->fetchColumn()) {
+                    $pdo->rollBack();
+                    http_response_code(409);
+                    echo json_encode(['success' => false, 'message' => 'Desvincule a revisão em Controle de Projetos antes de excluir.']);
+                    exit;
+                }
+            }
             // Excluir
             if ($tenantAwareAnvis) {
                 $stmt = $pdo->prepare("DELETE FROM anvis WHERE id = ? AND tenant_id = ?");
@@ -772,7 +721,10 @@ try {
                 $stmt->execute([$id]);
             }
             
-            if ($stmt->rowCount() > 0) {
+            $deleted = $stmt->rowCount();
+            if ($deleted && $pdo->inTransaction()) armazenamentoAtualizar($tenant_id,'anvis',(string)$id,true);
+            if ($pdo->inTransaction()) $pdo->commit();
+            if ($deleted > 0) {
                 // Registrar log
                 viabixLogActivity(
                     $user_id,
@@ -795,6 +747,11 @@ try {
     }
     
 } catch (Throwable $e) {
+    if ($pdo->inTransaction()) $pdo->rollBack();
+    if ($e instanceof PDOException && (int)($e->errorInfo[1] ?? 0) === 1062) {
+        http_response_code(409);
+        exit(json_encode(['success'=>false, 'message'=>'Já existe uma ANVI com esta identificação.']));
+    }
     $errorId = 'anvi_' . date('Ymd_His') . '_' . substr(hash('sha256', $e->getMessage() . microtime(true)), 0, 8);
     $publicHint = 'Erro interno do servidor';
 

@@ -175,12 +175,17 @@ try {
         $pdo->rollBack();
     }
 
+    // A transação desfeita também remove o evento novo. Mantenha-o para reprocessamento.
     if (!empty($webhookRowId)) {
         try {
-            $stmt = $pdo->prepare('UPDATE webhook_events SET erro_processamento = ? WHERE id = ?');
-            $stmt->execute([$e->getMessage(), $webhookRowId]);
+            $stmt = $pdo->prepare(
+                'INSERT INTO webhook_events (provider, event_id, event_type, tenant_id, payload, processado, erro_processamento)
+                 VALUES (?, ?, ?, ?, ?, 0, ?)
+                 ON DUPLICATE KEY UPDATE erro_processamento = IF(processado = 0, VALUES(erro_processamento), erro_processamento)'
+            );
+            $stmt->execute([$provider, $eventId, $eventType, $tenantId, json_encode($payload, JSON_UNESCAPED_UNICODE), $e->getMessage()]);
         } catch (Throwable $inner) {
-            // Ignorar erro secundário ao registrar falha do webhook.
+            logError('Falha ao registrar evento de cobrança', ['event_id' => $eventId]);
         }
     }
 

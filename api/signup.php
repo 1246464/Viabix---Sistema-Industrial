@@ -184,6 +184,7 @@ try {
         exit;
     }
 
+    viabixReserveIdentityWrites();
     $stmt = $pdo->prepare('SELECT id FROM usuarios WHERE login = ? LIMIT 1');
     $stmt->execute([$login]);
     if ($stmt->fetch()) {
@@ -192,8 +193,8 @@ try {
         exit;
     }
 
-    $stmt = $pdo->prepare('SELECT id FROM usuarios WHERE email = ? LIMIT 1');
-    $stmt->execute([$email]);
+    $stmt = $pdo->prepare('SELECT id FROM usuarios WHERE email = ? OR login = ? LIMIT 1');
+    $stmt->execute([$email, $email]);
     if ($stmt->fetch()) {
         http_response_code(409);
         echo json_encode(['success' => false, 'message' => 'Esse e-mail já está cadastrado.']);
@@ -294,6 +295,7 @@ try {
     }
 
     $pdo->commit();
+    viabixReleaseIdentityWrites();
 
     if (session_status() === PHP_SESSION_NONE) {
         session_name(SESSION_NAME);

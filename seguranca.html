@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Segurança da conta | Via Bix</title>
+<style>
+body{background:#eff4f6;color:#193448;font:16px/1.5 system-ui;margin:0}
+main{max-width:560px;margin:5vh auto;padding:clamp(18px,5vw,40px);background:white;border-radius:18px}
+h1{font-size:25px}a,strong{color:#006954}label,input{display:block}
+input,button{box-sizing:border-box;font:inherit;margin:5px 0 18px;padding:12px;border-radius:8px;border:1px solid #9db3bf;width:100%}
+button{background:#006954;color:white;cursor:pointer}button:disabled{opacity:.5}
+code,pre{display:block;background:#e1f6ef;padding:12px;overflow-wrap:anywhere;user-select:all}
+#erro{color:#a32c13}
+</style>
+<script defer src="js/anvi-api-core.js"></script>
+<script defer src="assets/js/seguranca.js"></script>
+</head>
+<body><main>
+<a href="dashboard.html">← Voltar ao painel</a>
+<h1>Verificação em duas etapas</h1>
+<strong id="estado">Verificando sua conta…</strong>
+<p id="erro" role="alert"></p>
+<form hidden>
+<label>Senha atual<input type="password" id="senha" required autocomplete="current-password"></label>
+<div hidden id="configurar">
+<p>No seu aplicativo autenticador, adicione uma conta com a chave abaixo. Selecione o tipo baseado em tempo. Esta chave é pessoal e expira para configuração em dez minutos.</p>
+<code id="segredo"></code>
+</div>
+<label hidden id="verificar">Código do autenticador ou de recuperação<input id="codigo" maxlength="20" autocomplete="one-time-code"></label>
+<button></button>
+</form>
+<section hidden><h2>Códigos de recuperação</h2>
+<p>Guarde os oito códigos em local seguro, fora do celular. Cada código funciona uma vez e esta lista só aparece agora.</p>
+<pre></pre><button onclick="location.reload()">Guardei os códigos</button></section>
+</main></body></html>

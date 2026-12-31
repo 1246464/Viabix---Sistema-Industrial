@@ -1,5 +1,6 @@
 package com.viabix.app.presentation.screens.viabilidade
 
+import com.viabix.app.BuildConfig
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -21,11 +22,12 @@ fun ViabilidadeDashboardScreen(
     onNavigateBack: () -> Unit
 ) {
     val uiState by viewModel.uiState.collectAsState()
-    var anviInput by remember(initialAnviId) { mutableStateOf(initialAnviId) }
+    val selection = initialAnviId.ifBlank { if (BuildConfig.HOMOLOGACAO) "HML-001" else "" }
+    var anviInput by remember(initialAnviId) { mutableStateOf(selection) }
 
     LaunchedEffect(initialAnviId) {
-        if (initialAnviId.isNotBlank()) {
-            viewModel.loadViabilidadeData(initialAnviId)
+        if (selection.isNotBlank()) {
+            viewModel.loadViabilidadeData(selection)
         }
     }
 
@@ -85,7 +87,7 @@ fun ViabilidadeDashboardScreen(
                         TextField(
                             value = anviInput,
                             onValueChange = { anviInput = it },
-                            label = { Text("ID do ANVI") },
+                            label = { Text(if (BuildConfig.HOMOLOGACAO) "Número ou ID da ANVI" else "ID da ANVI") },
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
                             colors = TextFieldDefaults.colors(
@@ -196,7 +198,7 @@ fun ViabilidadeDashboardScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
-                                "👍 Viabilidade Geral",
+                                "Viabilidade geral",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color(0xFF27ae60)
@@ -207,7 +209,7 @@ fun ViabilidadeDashboardScreen(
                                 modifier = Modifier
                                     .size(100.dp)
                                     .background(
-                                        color = Color(0xFF2ecc71),
+                                        color = Color(0xFF346275),
                                         shape = RoundedCornerShape(50.dp)
                                     ),
                                 contentAlignment = Alignment.Center
@@ -224,13 +226,54 @@ fun ViabilidadeDashboardScreen(
                                 uiState.viabilidadeData!!.status,
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = Color(0xFF2ecc71)
+                                color = Color(0xFF346275)
                             )
                             Text(
                                 uiState.viabilidadeData!!.recomendacao,
                                 fontSize = 14.sp,
                                 color = Color.Gray
                             )
+                        }
+                    }
+                }
+            }
+
+            if (!uiState.isLoading && uiState.error == null) {
+                val avisos = buildList {
+                    if (BuildConfig.HOMOLOGACAO && uiState.anviData != null) add("Simulação local do previsto e realizado. A nota de viabilidade e a análise detalhada dependem do servidor.")
+                    val c = uiState.comparacao
+                    if (c?.sem_competencia == true) add("Atribua um mês à medição sem data para incluí-la no acumulado.")
+                    c?.historico?.meses_incompletos?.takeIf { it > 0 }?.let { add("Meses com dados parciais · $it") }
+                    uiState.decisao?.prioridades.orEmpty().forEach { add("${it.prioridade} · ${it.titulo}. ${it.acao}") }
+                    uiState.decisao?.dados_incompletos?.takeIf { it.isNotEmpty() }?.let {
+                        add("Dados pendentes · " + it.joinToString(", "))
+                    }
+                }
+                if (avisos.isNotEmpty()) item { AnalysisCard("Prioridades e pendências", null, avisos) }
+                uiState.comparacao?.let { c ->
+                    item {
+                        AnalysisCard("Última medição · " + (c.competencia ?: "Sem mês"), null,
+                            c.indicadores.values.map { it.descricao() })
+                    }
+                    c.historico?.acumulado?.let { total ->
+                        item {
+                            AnalysisCard("Acumulado até " + total.ate, null, listOf(
+                                "Meses registrados " + total.meses + " · Lacunas " + c.historico.meses_sem_lancamento,
+                                "Último saldo de investimento " + (total.investimento_em ?: "—")
+                            ) + total.indicadores.values.map { it.descricao(total.meses) })
+                        }
+                        c.historico.mensal.asReversed().forEach { month ->
+                            item {
+                                var expanded by remember(month.competencia) { mutableStateOf(false) }
+                                OutlinedButton(onClick = { expanded = !expanded }) {
+                                    Text(month.competencia + if (expanded) " · Ocultar" else " · Ver mês e acumulado")
+                                }
+                                if (expanded) {
+                                    AnalysisCard("ANVI → Realizado", null, month.indicadores.values.map { it.descricao() })
+                                    AnalysisCard("Até " + month.competencia, null,
+                                        month.acumulado.indicadores.values.map { it.descricao(month.acumulado.meses) })
+                                }
+                            }
                         }
                     }
                 }
@@ -256,7 +299,8 @@ fun ViabilidadeDashboardScreen(
                         details = listOf(
                             "Investimento: R$ ${uiState.analiseData!!.financeiro.investimento.toLocaleString()}",
                             "ROI: ${uiState.analiseData!!.financeiro.roi_esperado}%",
-                            "Payback: ${uiState.analiseData!!.financeiro.payback_meses} meses"
+                            "Payback " + (uiState.analiseData!!.financeiro.payback_meses.takeIf { it > 0 }?.let { "$it meses" } ?: "indisponível"),
+                            "Desvio mensal " + (uiState.analiseData!!.financeiro.desvio_estimado_realizado_pct?.let { "$it%" } ?: "sem dados")
                         )
                     )
                 }
@@ -267,8 +311,8 @@ fun ViabilidadeDashboardScreen(
                         title = "Planejamento",
                         score = uiState.analiseData!!.planejamento.score,
                         details = listOf(
-                            "Fases: ${uiState.analiseData!!.planejamento.fases}",
-                            "Duração: ${uiState.analiseData!!.planejamento.duracao_meses} meses"
+                            "Avanço ponderado " + (uiState.analiseData!!.planejamento.progresso_projeto?.let { "$it%" } ?: "sem dados"),
+                            "Pontualidade " + (uiState.analiseData!!.planejamento.pontualidade_pct?.let { "$it%" } ?: "sem dados")
                         )
                     )
                 }
@@ -277,10 +321,10 @@ fun ViabilidadeDashboardScreen(
                 item {
                     AnalysisCard(
                         title = "Qualidade",
-                        score = uiState.analiseData!!.qualidade.score.toInt(),
+                        score = uiState.analiseData!!.qualidade.score,
                         details = listOf(
-                            "Cobertura de Testes: ${uiState.analiseData!!.qualidade.cobertura_testes}%",
-                            "Score de Código: ${uiState.analiseData!!.qualidade.score_codigo}"
+                            "Respostas negativas no APQP " + uiState.analiseData!!.qualidade.apqp_nao,
+                            "Cpk abaixo da meta " + uiState.analiseData!!.qualidade.cpk_abaixo
                         )
                     )
                 }
@@ -291,8 +335,8 @@ fun ViabilidadeDashboardScreen(
                         title = "Recursos",
                         score = uiState.analiseData!!.recursos.score,
                         details = listOf(
-                            "Equipe: ${uiState.analiseData!!.recursos.equipe} pessoas",
-                            "Especialistas: ${uiState.analiseData!!.recursos.especialistas}"
+                            "Previstos " + uiState.analiseData!!.recursos.previstos.orEmpty().joinToString(),
+                            "Utilizados " + uiState.analiseData!!.recursos.utilizados.orEmpty().joinToString()
                         )
                     )
                 }
@@ -335,8 +379,16 @@ fun InfoRow(label: String, value: String) {
     }
 }
 
+private fun Medida.descricao(months: Int? = null): String {
+    val numbers = java.text.NumberFormat.getNumberInstance(java.util.Locale("pt", "BR"))
+    fun show(value: Double?) = value?.let { numbers.format(it) } ?: "—"
+    val change = if (unidade == "%") " p.p." else desvio_pct?.let { " (" + show(it) + "%)" }.orEmpty()
+    val count = if (months != null && meses_medidos != null) " · $meses_medidos/$months meses" else ""
+    return "$indicador $unidade   " + show(previsto) + " → " + show(realizado) + "   Δ " + show(diferenca) + change + count
+}
+
 @Composable
-fun AnalysisCard(title: String, score: Int, details: List<String>) {
+fun AnalysisCard(title: String, score: Double?, details: List<String>) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(12.dp),
@@ -347,18 +399,17 @@ fun AnalysisCard(title: String, score: Int, details: List<String>) {
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Score Circle
-            Box(
+            if (score != null) Box(
                 modifier = Modifier
                     .size(70.dp)
                     .background(
-                        color = Color(0xFF2ecc71),
+                        color = Color(0xFF346275),
                         shape = RoundedCornerShape(35.dp)
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    "$score",
+                    score?.toString() ?: "—",
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White
@@ -406,7 +457,7 @@ fun CompatibilityCard(compatibility: Compatibilidade) {
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    if (compatibility.status == "compativel") "✓" else "✗",
+                    if (compatibility.status == "sem_dados") "—" else if (compatibility.status == "compativel") "✓" else "✗",
                     fontSize = 24.sp,
                     color = Color.White,
                     fontWeight = FontWeight.Bold
@@ -425,7 +476,7 @@ fun CompatibilityCard(compatibility: Compatibilidade) {
                     color = Color.Black
                 )
                 Text(
-                    "Score: ${compatibility.score}",
+                    "Nota " + (compatibility.score ?: "—"),
                     fontSize = 12.sp,
                     color = Color.Gray
                 )
@@ -440,6 +491,6 @@ fun CompatibilityCard(compatibility: Compatibilidade) {
 }
 
 // Extension function para formatação
-fun Int.toLocaleString(): String {
-    return String.format("%,d", this).replace(",", ".")
+fun Double.toLocaleString(): String {
+    return java.text.NumberFormat.getNumberInstance(java.util.Locale("pt", "BR")).format(this)
 }

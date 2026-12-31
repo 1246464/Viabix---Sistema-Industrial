@@ -26,6 +26,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import com.viabix.app.presentation.buscarProximasPaginas
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -70,12 +73,20 @@ data class AnviListUiState(
     val error: String? = null
 )
 
+internal fun AnviListUiState.filtrar(query: String) =
+    items.filter { item ->
+        query.isBlank() || listOf(item.numero, item.revisao, item.cliente, item.projeto, item.produto)
+            .any { it.orEmpty().contains(query, ignoreCase = true) }
+    }
+
 @HiltViewModel
 class AnviListViewModel @Inject constructor(
     private val tokenManager: TokenManager
 ) : ViewModel() {
     private val _state = MutableStateFlow(AnviListUiState())
     val state: StateFlow<AnviListUiState> = _state.asStateFlow()
+
+    private var pageJob: Job? = null
 
     init {
         loadCapabilities()
@@ -87,7 +98,7 @@ class AnviListViewModel @Inject constructor(
             val level = tokenManager.getUserLevel().orEmpty().lowercase()
             _state.update {
                 it.copy(
-                    canEdit = level !in setOf("visitante", "visualizador"),
+                    canEdit = level in setOf("admin", "owner", "suporte", "usuario", "lider", "editor", "financeiro"),
                     canDelete = level in setOf("admin", "owner", "suporte")
                 )
             }
@@ -104,10 +115,11 @@ class AnviListViewModel @Inject constructor(
     }
 
     private fun loadPage(page: Int, append: Boolean) {
-        viewModelScope.launch {
+        pageJob?.cancel()
+        pageJob = viewModelScope.launch {
             _state.update {
                 if (append) it.copy(loadingMore = true, error = null)
-                else it.copy(loading = true, error = null)
+                else it.copy(loading = true, loadingMore = false, error = null)
             }
             try {
                 val response = RetrofitClient.getApiService().getAnvis(page = page, limit = PAGE_SIZE)
@@ -129,6 +141,8 @@ class AnviListViewModel @Inject constructor(
                 } else {
                     _state.update { it.copy(loading = false, loadingMore = false, error = response.friendlyError("Não foi possível carregar as ANVIs.")) }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (exception: Exception) {
                 _state.update { it.copy(loading = false, loadingMore = false, error = exception.friendlyConnectionError("carregar as ANVIs")) }
             }
@@ -149,6 +163,8 @@ class AnviListViewModel @Inject constructor(
                             total = (current.total - 1).coerceAtLeast(0)
                         )
                     }
+                    // A exclusão muda o início das páginas seguintes.
+                    refresh()
                 } else {
                     _state.update { it.copy(deletingId = null, error = body?.message ?: body?.error ?: response.friendlyError("Não foi possível excluir a ANVI.")) }
                 }
@@ -174,10 +190,9 @@ fun AnviListScreen(
     val state by viewModel.state.collectAsState()
     var query by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<AnviSummary?>(null) }
-    val filtered = state.items.filter { item ->
-        query.isBlank() || listOf(item.numero, item.cliente, item.projeto, item.produto)
-            .any { it.orEmpty().contains(query, ignoreCase = true) }
-    }
+    val searching = buscarProximasPaginas(query, state.page, state.totalPages,
+        state.loading || state.loadingMore, state.error, viewModel::loadNextPage)
+    val filtered = state.filtrar(query.trim())
 
     Column(modifier = Modifier.fillMaxSize()) {
         NativeTopBar("ANVIs", onNavigateBack, viewModel::refresh)
@@ -204,6 +219,8 @@ fun AnviListScreen(
             when {
                 state.loading && state.items.isEmpty() -> LoadingBlock("Carregando ANVIs...")
                 state.error != null && state.items.isEmpty() -> ErrorBlock(state.error.orEmpty(), viewModel::refresh)
+                filtered.isEmpty() && state.error != null -> ErrorBlock(state.error.orEmpty(), viewModel::refresh)
+                filtered.isEmpty() && searching -> LoadingBlock("Buscando nas próximas páginas…")
                 filtered.isEmpty() -> EmptyBlock(if (query.isBlank()) "Nenhuma ANVI cadastrada." else "Nenhuma ANVI encontrada para esta busca.")
                 else -> LazyColumn(
                     modifier = Modifier.weight(1f),

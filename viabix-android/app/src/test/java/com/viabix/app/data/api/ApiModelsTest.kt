@@ -2,8 +2,17 @@ package com.viabix.app.data.api
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import okhttp3.ResponseBody.Companion.toResponseBody
+import retrofit2.Response
 
 class ApiModelsTest {
+    @Test
+    fun concurrentEditShowsServerGuidance() {
+        val body = """{"message":"Projeto alterado. Recarregue antes de salvar."}"""
+        val response = Response.error<OperationResponse>(409, body.toResponseBody())
+        assertEquals("Projeto alterado. Recarregue antes de salvar.", response.friendlyError("Falha"))
+    }
+
     @Test
     fun projectProgressUsesSameWeightsAsWebApp() {
         val project = ProjectSummary(

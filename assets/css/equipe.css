@@ -1,0 +1,29 @@
+#manageTeam { font:inherit; font-weight:700; cursor:pointer }
+#manageTeam[hidden], #team [hidden] { display:none }
+#team { margin:auto; padding:0; width:min(760px,94vw); max-height:90dvh; border:0; border-radius:18px; box-shadow:0 18px 60px #102d3850; color:#183b42; background:#fff }
+#team::backdrop { background:#0d2c3bb0 }
+#team header, .team-bar, .team-person, .team-actions { display:flex; align-items:center; gap:12px; justify-content:space-between; flex-wrap:wrap }
+#team header { background:#155c48; color:white; padding:22px 24px }
+#team header span { font-size:14px; color:#c8ebdb }
+#team h2 { font-size:23px; margin-top:4px }
+#team section { padding:20px 24px }
+#team button { font:inherit; font-weight:600; cursor:pointer; border:1px solid #b8d0ce; border-radius:8px; background:white; color:#155c48; padding:9px 13px }
+#team button:disabled { cursor:default; opacity:.55 }
+#team button:hover:enabled { background:#e3f4ea }
+#team button.team-primary { background:#167151; color:white; border-color:transparent }
+#team button.team-primary:hover:enabled { background:#12503b }
+#team #teamClose { font-size:26px; line-height:1; padding:6px 10px }
+#team p { font-size:14px; line-height:1.45; color:#51696f; margin:5px 0 }
+#team #teamNotice:not(:empty) { background:#edf6f2; border-radius:8px; padding:10px; margin:12px 0; color:#185340 }
+#team #teamNotice.error { background:#fff2ef; color:#923321 }
+#teamForm { background:#f4f8f8; border-radius:10px; padding:16px; margin:16px 0 }
+.team-fields { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); gap:14px; margin:14px 0 }
+#team label { font-size:14px; font-weight:600 }
+#team input, #team select { margin-top:5px; display:block; width:100%; border:1px solid #a9bfbe; background:white; border-radius:7px; padding:10px; font:inherit; font-size:16px; font-weight:400; color:#183b42 }
+.team-actions { justify-content:flex-end; gap:7px; font-size:14px }
+#teamForm .team-actions { margin-top:15px }
+.team-person { border-top:1px solid #e3ebeb; padding:16px 0; overflow-wrap:anywhere }
+.team-person div { min-width:0 }
+.team-person small { color:#536d73 }
+#teamList { margin-top:18px }
+@media(max-width:540px){ #team section,#team header { padding:15px } .team-person .team-actions { justify-content:flex-start } }

@@ -75,7 +75,8 @@ viabixRegisterRoute('POST', '/api/login.php', 'login', [
                     'required' => ['email', 'password'],
                     'properties' => [
                         'email' => ['type' => 'string', 'format' => 'email', 'example' => 'user@example.com'],
-                        'password' => ['type' => 'string', 'minLength' => 8, 'example' => 'SecurePass123!']
+                        'password' => ['type' => 'string', 'minLength' => 8, 'example' => 'SecurePass123!'],
+                        'codigo' => ['type'=>'string','description'=>'TOTP ou código de recuperação se ativo']
                     ]
                 ]
             ]
@@ -91,9 +92,9 @@ viabixRegisterRoute('POST', '/api/login.php', 'login', [
                         'properties' => [
                             'success' => ['type' => 'boolean', 'example' => true],
                             'message' => ['type' => 'string', 'example' => 'Login successful'],
-                            'user_id' => ['type' => 'integer', 'example' => 1],
+                            'user_id' => ['type' => 'string'],
                             'requires_2fa' => ['type' => 'boolean', 'example' => false],
-                            'session_token' => ['type' => 'string']
+                            'token' => ['type' => 'string']
                         ]
                     ]
                 ]
@@ -104,7 +105,7 @@ viabixRegisterRoute('POST', '/api/login.php', 'login', [
     ],
     'example' => [
         'request' => ['email' => 'admin@example.com', 'password' => 'SecurePass123!'],
-        'response' => ['success' => true, 'user_id' => 1, 'requires_2fa' => true]
+        'response' => ['success' => false, 'requires_2fa' => true]
     ]
 ]);
 
@@ -162,81 +163,11 @@ viabixRegisterRoute('POST', '/api/logout.php', 'logout', [
 //  TWO-FACTOR AUTHENTICATION ROUTES
 // ============================================================================
 
-viabixRegisterRoute('POST', '/api/2fa_enable.php', '2fa_enable', [
-    'summary' => 'Enable Two-Factor Authentication',
-    'description' => 'Setup 2FA for user account (TOTP or Email)',
-    'tags' => ['2FA'],
-    'security' => [['sessionCookie' => []]],
-    'requestBody' => [
-        'required' => true,
-        'content' => [
-            'application/json' => [
-                'schema' => [
-                    'type' => 'object',
-                    'required' => ['method'],
-                    'properties' => [
-                        'method' => ['type' => 'string', 'enum' => ['totp', 'email'], 'example' => 'totp']
-                    ]
-                ]
-            ]
-        ]
-    ],
-    'responses' => [
-        '200' => ['description' => 'Setup initialized - QR code provided for TOTP'],
-        '401' => ['description' => 'Not authenticated'],
-        '409' => ['description' => '2FA already enabled']
-    ]
-]);
-
-viabixRegisterRoute('POST', '/api/2fa_verify.php', '2fa_verify', [
-    'summary' => 'Verify 2FA Code',
-    'description' => 'Verify TOTP or OTP code during login or setup',
-    'tags' => ['2FA'],
-    'requestBody' => [
-        'required' => true,
-        'content' => [
-            'application/json' => [
-                'schema' => [
-                    'type' => 'object',
-                    'required' => ['code', 'method'],
-                    'properties' => [
-                        'code' => ['type' => 'string', 'minLength' => 4, 'example' => '123456'],
-                        'method' => ['type' => 'string', 'enum' => ['totp', 'email'], 'example' => 'totp']
-                    ]
-                ]
-            ]
-        ]
-    ],
-    'responses' => [
-        '200' => ['description' => 'Code verified - authentication complete'],
-        '400' => ['description' => 'Invalid or expired code'],
-        '429' => ['description' => 'Too many verification attempts']
-    ]
-]);
-
-viabixRegisterRoute('POST', '/api/2fa_disable.php', '2fa_disable', [
-    'summary' => 'Disable Two-Factor Authentication',
-    'description' => 'Remove 2FA from user account',
-    'tags' => ['2FA'],
-    'security' => [['sessionCookie' => []]],
-    'requestBody' => [
-        'required' => true,
-        'content' => [
-            'application/json' => [
-                'schema' => [
-                    'type' => 'object',
-                    'required' => ['code'],
-                    'properties' => [
-                        'code' => ['type' => 'string', 'description' => 'Current 2FA code for confirmation']
-                    ]
-                ]
-            ]
-        ]
-    ],
-    'responses' => [
-        '200' => ['description' => '2FA disabled'],
-        '401' => ['description' => 'Not authenticated or invalid code']
-    ]
+viabixRegisterRoute('POST', '/api/seguranca.php', 'mfa', [
+    'summary'=>'Gerir o autenticador pessoal',
+    'description'=>'Sessão e CSRF. Envie acao (iniciar, confirmar ou desativar), senha e codigo.',
+    'tags'=>['Authentication'],
+    'responses'=>['200'=>['description'=>'Configuração de 2FA']]
 ]);
 
 // ============================================================================

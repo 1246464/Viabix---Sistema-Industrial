@@ -886,9 +886,9 @@ function loadCapabilityData(project) {
                         <tr><td>Número de Amostras (n)</td><td id="${newId}_n">${char.sampleSize || 0}</td><td>-</td></tr>
                         <tr><td>Média (μ)</td><td id="${newId}_mean2">${char.stats?.mean ? char.stats.mean.toFixed(3) : '-'}</td><td>Centralização do processo</td></tr>
                         <tr><td>Desvio Padrão (σ)</td><td id="${newId}_stddev2">${char.stats?.stdDev ? char.stats.stdDev.toFixed(3) : '-'}</td><td>Variabilidade do processo</td></tr>
-                        <tr><td>LIE (Limite Inferior)</td><td id="${newId}_lie2">${char.lie !== null ? char.lie.toFixed(3) : '-'}</td><td>Especificação mínima</td></tr>
-                        <tr><td>LSE (Limite Superior)</td><td id="${newId}_lse2">${char.lse !== null ? char.lse.toFixed(3) : '-'}</td><td>Especificação máxima</td></tr>
-                        <tr><td>Tolerância (LSE - LIE)</td><td id="${newId}_tol2">${char.lie !== null && char.lse !== null ? (char.lse - char.lie).toFixed(3) : '-'}</td><td>Largura da especificação</td></tr>
+                        <tr><td>LIE (Limite Inferior)</td><td id="${newId}_lie2">${Number.isFinite(char.lie) ? char.lie.toFixed(3) : '-'}</td><td>Especificação mínima</td></tr>
+                        <tr><td>LSE (Limite Superior)</td><td id="${newId}_lse2">${Number.isFinite(char.lse) ? char.lse.toFixed(3) : '-'}</td><td>Especificação máxima</td></tr>
+                        <tr><td>Tolerância (LSE - LIE)</td><td id="${newId}_tol2">${Number.isFinite(char.lie) && Number.isFinite(char.lse) ? (char.lse - char.lie).toFixed(3) : '-'}</td><td>Largura da especificação</td></tr>
                         <tr><td>Cp</td><td id="${newId}_cp2">${char.stats?.cp ? char.stats.cp.toFixed(3) : '-'}</td><td>Capacidade potencial (ignora centralização)</td></tr>
                         <tr><td>Cpk</td><td id="${newId}_cpk2">${char.stats?.cpk ? char.stats.cpk.toFixed(3) : '-'}</td><td>Capacidade real (considera centralização)</td></tr>
                         <tr><td>Pp</td><td id="${newId}_pp2">${char.stats?.pp ? char.stats.pp.toFixed(3) : '-'}</td><td>Performance potencial (σ populacional)</td></tr>
@@ -1091,10 +1091,10 @@ function showCapabilityModal() {
                     </div>
                     
                     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 15px 0;">
-                        <div><strong>LIE:</strong> ${char.lie !== null ? char.lie.toFixed(3) : '-'}</div>
-                        <div><strong>LSE:</strong> ${char.lse !== null ? char.lse.toFixed(3) : '-'}</div>
-                        <div><strong>Alvo:</strong> ${char.target !== null ? char.target.toFixed(3) : '-'}</div>
-                        <div><strong>Tolerância:</strong> ${char.lie !== null && char.lse !== null ? (char.lse - char.lie).toFixed(3) : '-'}</div>
+                        <div><strong>LIE:</strong> ${Number.isFinite(char.lie) ? char.lie.toFixed(3) : '-'}</div>
+                        <div><strong>LSE:</strong> ${Number.isFinite(char.lse) ? char.lse.toFixed(3) : '-'}</div>
+                        <div><strong>Alvo:</strong> ${Number.isFinite(char.target) ? char.target.toFixed(3) : '-'}</div>
+                        <div><strong>Tolerância:</strong> ${Number.isFinite(char.lie) && Number.isFinite(char.lse) ? (char.lse - char.lie).toFixed(3) : '-'}</div>
                         <div><strong>Amostras:</strong> ${char.measurements?.length || 0} (125 esperadas)</div>
                         <div><strong>Nível Sigma:</strong> ${sigmaLevel.toFixed(2)}</div>
                         <div><strong>DPMO:</strong> ${ppm} ppm</div>

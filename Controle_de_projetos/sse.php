@@ -8,7 +8,7 @@ if (function_exists('apache_setenv')) {
 ob_implicit_flush(1);
 while (ob_get_level() > 0) { ob_end_clean(); }
 
-require_once 'config.php';
+require_once __DIR__ . '/../api/config.php';
 
 // CORS: permitir apenas origens confiáveis
 $allowed_origins = [
@@ -36,14 +36,14 @@ if (session_status() === PHP_SESSION_NONE) {
     session_start();
 }
 
-if (!isset($_SESSION['user_id'])) {
+if (!viabixGetAuthenticatedUser() || empty($_SESSION['features']['modulo_projetos'])) {
     http_response_code(401);
     echo "data: " . json_encode(['type' => 'error', 'message' => 'Não autenticado']) . "\n\n";
     exit;
 }
 
 // Liberar o bloqueio antes do stream para não bloquear as demais requisições.
-$tenantId = getCurrentTenantId();
+$tenantId = viabixCurrentTenantId();
 session_write_close();
 
 // Função para enviar evento SSE
@@ -56,8 +56,7 @@ function sendSSE($data) {
 }
 
 try {
-    $pdo = getConnection();
-    $tenantAwareChanges = tenantFilterEnabled($pdo, 'mudancas');
+    $tenantAwareChanges = viabixHasColumn('mudancas', 'tenant_id');
 
     if (!$tenantId || !$tenantAwareChanges) {
         http_response_code(503);

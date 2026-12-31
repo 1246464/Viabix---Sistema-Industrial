@@ -11,8 +11,8 @@ let mysqlConnected = false;
 // Variáveis de controle de usuário
 const userNivel = window.viabixProjectUser?.nivel || '';
 const userName = window.viabixProjectUser?.nome || '';
-const isVisualizador = userNivel === 'visualizador';
-const isLider = userNivel === 'lider' || userNivel === 'admin';
+const isVisualizador = ['visualizador', 'visitante'].includes(userNivel);
+const isLider = ['usuario', 'lider', 'admin'].includes(userNivel);
 const isAdmin = userNivel === 'admin';
 
 let efficiencyChart = null;
@@ -41,7 +41,7 @@ let showGanttLabels = true;
 let capabilityCharts = {};
 
 // Registrar o plugin ChartDataLabels
-Chart.register(ChartDataLabels);
+if (window.Chart && window.ChartDataLabels) Chart.register(ChartDataLabels);
 
 // Definição das perguntas APQP por fase (igual ao original)
 const APQP_QUESTIONS = {

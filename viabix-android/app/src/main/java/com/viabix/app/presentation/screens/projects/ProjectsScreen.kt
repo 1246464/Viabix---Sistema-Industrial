@@ -27,6 +27,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import com.viabix.app.presentation.buscarProximasPaginas
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +56,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -70,12 +74,20 @@ data class ProjectsUiState(
     val error: String? = null
 )
 
+internal fun ProjectsUiState.filtrar(query: String) =
+    items.filter { project ->
+        query.isBlank() || listOf(project.projectName, project.cliente, project.codigo, project.segmento, project.projectLeader, project.anviNumber)
+            .any { it.orEmpty().contains(query, ignoreCase = true) }
+    }
+
 @HiltViewModel
 class ProjectsViewModel @Inject constructor(
     private val tokenManager: TokenManager
 ) : ViewModel() {
     private val _state = MutableStateFlow(ProjectsUiState())
     val state: StateFlow<ProjectsUiState> = _state.asStateFlow()
+
+    private var pageJob: Job? = null
 
     init {
         loadCapabilities()
@@ -87,7 +99,7 @@ class ProjectsViewModel @Inject constructor(
             val level = tokenManager.getUserLevel().orEmpty().lowercase()
             _state.update {
                 it.copy(
-                    canEdit = level !in setOf("visitante", "visualizador"),
+                    canEdit = level in setOf("admin", "owner", "suporte", "usuario", "lider", "editor", "financeiro"),
                     canDelete = level in setOf("admin", "owner", "suporte")
                 )
             }
@@ -104,10 +116,11 @@ class ProjectsViewModel @Inject constructor(
     }
 
     private fun loadPage(page: Int, append: Boolean) {
-        viewModelScope.launch {
+        pageJob?.cancel()
+        pageJob = viewModelScope.launch {
             _state.update {
                 if (append) it.copy(loadingMore = true, error = null)
-                else it.copy(loading = true, error = null)
+                else it.copy(loading = true, loadingMore = false, error = null)
             }
             try {
                 val response = RetrofitClient.getApiService().getProjects(page = page, limit = PAGE_SIZE)
@@ -128,6 +141,8 @@ class ProjectsViewModel @Inject constructor(
                 } else {
                     _state.update { it.copy(loading = false, loadingMore = false, error = body?.message ?: response.friendlyError("Não foi possível carregar os projetos.")) }
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (exception: Exception) {
                 _state.update { it.copy(loading = false, loadingMore = false, error = exception.friendlyConnectionError("carregar os projetos")) }
             }
@@ -148,6 +163,8 @@ class ProjectsViewModel @Inject constructor(
                             total = (current.total - 1).coerceAtLeast(0)
                         )
                     }
+                    // A exclusão muda o início das páginas seguintes.
+                    refresh()
                 } else {
                     _state.update { it.copy(deletingId = null, error = body?.message ?: response.friendlyError("Não foi possível excluir o projeto.")) }
                 }
@@ -172,10 +189,11 @@ fun ProjectsScreen(
     val state by viewModel.state.collectAsState()
     var query by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<ProjectSummary?>(null) }
-    val filtered = state.items.filter { project ->
-        query.isBlank() || listOf(project.projectName, project.cliente, project.codigo, project.segmento, project.projectLeader)
-            .any { it.orEmpty().contains(query, ignoreCase = true) }
-    }
+    var reading by remember { mutableStateOf<ProjectSummary?>(null) }
+    reading?.let { ReadProject(it) { reading = null } }
+    val searching = buscarProximasPaginas(query, state.page, state.totalPages,
+        state.loading || state.loadingMore, state.error, viewModel::loadNextPage)
+    val filtered = state.filtrar(query.trim())
 
     Column(modifier = Modifier.fillMaxSize()) {
         NativeTopBar("Projetos", onNavigateBack, viewModel::refresh)
@@ -202,6 +220,8 @@ fun ProjectsScreen(
             when {
                 state.loading && state.items.isEmpty() -> LoadingBlock("Carregando projetos...")
                 state.error != null && state.items.isEmpty() -> ErrorBlock(state.error.orEmpty(), viewModel::refresh)
+                filtered.isEmpty() && state.error != null -> ErrorBlock(state.error.orEmpty(), viewModel::refresh)
+                filtered.isEmpty() && searching -> LoadingBlock("Buscando nas próximas páginas…")
                 filtered.isEmpty() -> EmptyBlock(if (query.isBlank()) "Nenhum projeto cadastrado." else "Nenhum projeto encontrado para esta busca.")
                 else -> LazyColumn(
                     modifier = Modifier.weight(1f),
@@ -216,7 +236,7 @@ fun ProjectsScreen(
                             deleting = state.deletingId == project.id,
                             canEdit = state.canEdit,
                             canDelete = state.canDelete,
-                            onEdit = { onEditProject(project.id) },
+                            onEdit = { if (state.canEdit) onEditProject(project.id) else reading = project },
                             onDelete = { pendingDelete = project }
                         )
                     }
@@ -262,7 +282,7 @@ private fun ProjectCard(
     onDelete: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(enabled = !deleting && canEdit, onClick = onEdit),
+        modifier = Modifier.fillMaxWidth().clickable(enabled = !deleting, onClick = onEdit),
         shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = Color.White),
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
@@ -273,6 +293,7 @@ private fun ProjectCard(
                     Text(project.projectName.orEmpty().ifBlank { "Projeto #${project.id}" }, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleMedium)
                     Text(project.cliente.orEmpty().ifBlank { "Cliente não informado" }, color = Color.Gray)
                 }
+                if (!canEdit) TextButton(onClick = onEdit) { Text("Consultar") }
                 if (canEdit || canDelete) {
                     Row {
                         if (canEdit) {
@@ -303,4 +324,35 @@ private fun ProjectCard(
             )
         }
     }
+}
+
+@Composable
+private fun ReadProject(project: ProjectSummary, close: () -> Unit) {
+    var details by remember(project.id) { mutableStateOf(listOf("Carregando…")) }
+    LaunchedEffect(project.id) {
+        try {
+            val result = RetrofitClient.getApiService().getProject(project.id)
+            val data = result.body()?.data
+            details = if (data == null) listOf(result.friendlyError("Projeto indisponível.")) else buildList {
+                add(project.cliente.orEmpty() + " · " + project.status.orEmpty())
+                add("Líder " + (project.projectLeader ?: "—"))
+                project.anviNumber?.let { add("ANVI $it") }
+                for (step in PROJECT_TASK_DEFINITIONS) {
+                    val task = project.tasks[step.key] ?: continue
+                    add(step.label + " · Previsto " + (task.planned ?: "—") + " · Concluído " + (task.executed ?: "—"))
+                }
+                for ((month, values) in readMonthlyHistory(data).toSortedMap().entries.reversed()) {
+                    fun value(key: String) = values[key].orEmpty().ifBlank { "—" }
+                    add(month.ifBlank { "Sem mês" } + "\nProdução " + value("volume_real") +
+                        " · Custo " + value("custo_real") + "\nReceita " + value("receita_real") +
+                        " · Lucro " + value("lucro_liquido_real") + "\nInvestimento " + value("investimento_real"))
+                }
+            }
+        } catch (e: Exception) {
+            details = listOf(e.friendlyConnectionError("consultar o projeto"))
+        }
+    }
+    AlertDialog(onDismissRequest = close, title = { Text(project.projectName.orEmpty()) },
+        text = { LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) { items(details) { Text(it) } } },
+        confirmButton = { TextButton(onClick = close) { Text("Fechar") } })
 }

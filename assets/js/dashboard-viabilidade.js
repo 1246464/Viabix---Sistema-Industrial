@@ -9,56 +9,7 @@ let analysisVersion = 0;
 let analysisPendingId = null;
 let analysisPendingPromise = null;
 
-const demoPortfolio = [
-    {
-        id: 'DEMO-ANVI-001',
-        numero: 'ANVI-DEMO-001',
-        cliente: 'Metal Norte',
-        projeto: 'Linha automatizada',
-        score: 87,
-        margem: 23.4,
-        payback: 18,
-        eficiencia: 82,
-        projetos: 1,
-        risco: 24
-    },
-    {
-        id: 'DEMO-ANVI-002',
-        numero: 'ANVI-DEMO-002',
-        cliente: 'Química Alfa',
-        projeto: 'Redução de setup',
-        score: 74,
-        margem: 16.8,
-        payback: 24,
-        eficiencia: 71,
-        projetos: 1,
-        risco: 38
-    },
-    {
-        id: 'DEMO-ANVI-003',
-        numero: 'ANVI-DEMO-003',
-        cliente: 'Manufatura Beta',
-        projeto: 'Expansão de capacidade',
-        score: 58,
-        margem: 9.6,
-        payback: 31,
-        eficiencia: 62,
-        projetos: 0,
-        risco: 61
-    },
-    {
-        id: 'DEMO-ANVI-004',
-        numero: 'ANVI-DEMO-004',
-        cliente: 'Consultoria Delta',
-        projeto: 'Novo centro operacional',
-        score: 81,
-        margem: 21.2,
-        payback: 20,
-        eficiencia: 78,
-        projetos: 1,
-        risco: 29
-    }
-];
+let portfolioVersion = 0;
 
 function formatarData(dataStr) {
     if (!dataStr) return 'N/A';
@@ -67,12 +18,14 @@ function formatarData(dataStr) {
 }
 
 function obterClasseScore(score) {
+    if (score == null) return '';
     if (score >= 80) return 'score-high';
     if (score >= 60) return 'score-medium';
     return 'score-low';
 }
 
 function formatarMoeda(valor) {
+    if (valor == null) return 'Sem dados';
     return Number(valor || 0).toLocaleString('pt-BR', {
         style: 'currency',
         currency: 'BRL'
@@ -80,6 +33,7 @@ function formatarMoeda(valor) {
 }
 
 function formatarPercentual(valor) {
+    if (valor == null) return 'Sem dados';
     return `${Number(valor || 0).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 }
 
@@ -94,6 +48,11 @@ function escapeHtml(valor) {
 }
 
 function formatarPayback(valor) {
+    return Number(valor) > 0 ? formatarMeses(valor) : 'Indisponível';
+}
+
+function formatarMeses(valor) {
+    if (valor == null) return 'Sem dados';
     return `${Number(valor || 0).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} meses`;
 }
 
@@ -104,60 +63,33 @@ function scoreTone(score) {
 }
 
 function normalizarPortfolio(lista) {
-    const source = Array.isArray(lista) && lista.length ? lista : demoPortfolio;
-    return source.slice(0, 6).map((item, index) => {
-        const baseScore = item.score ?? (86 - index * 7);
-        return {
-            id: item.id || item.numero || `ANVI-${index + 1}`,
-            numero: item.numero || item.nome || item.id || `ANVI-${index + 1}`,
-            cliente: item.cliente || 'Cliente demo',
-            projeto: item.projeto || item.produto || 'Projeto em análise',
-            score: Math.max(0, Math.min(100, Number(baseScore))),
-            margem: Number(item.margem ?? (24 - index * 2.8)),
-            payback: Number(item.payback ?? (16 + index * 4)),
-            eficiencia: Number(item.eficiencia ?? (82 - index * 4)),
-            projetos: Number(item.projetos ?? (index % 3 === 2 ? 0 : 1)),
-            risco: Number(item.risco ?? (24 + index * 8))
-        };
-    });
+    return (Array.isArray(lista) ? lista : []).map(item => ({
+        ...item, numero: String(item.numero || item.id), projetos: Number(item.projetos || 0)
+    }));
 }
 
 function sugestaoParaANVI(item) {
-    if (item.score < 60 || item.margem < 10) {
-        return {
-            tone: 'danger',
-            titulo: 'Revisar antes de aprovar',
-            texto: `${item.numero} tem margem baixa ou score inferior ao mínimo. Reavalie custo, preço sugerido e payback.`
-        };
-    }
-    if (item.payback > 24 || item.risco > 45) {
-        return {
-            tone: 'warning',
-            titulo: 'Aprovar com ressalvas',
-            texto: `${item.numero} pode seguir, mas precisa reduzir risco ou fasear investimento para melhorar retorno.`
-        };
-    }
     return {
-        tone: '',
-        titulo: 'Boa candidata para execução',
-        texto: `${item.numero} está acima da média de eficiência e pode ser priorizada para virar projeto.`
+        tone: item.decisao === 'APROVAR' ? '' : item.decisao === 'APROVAR COM RESSALVAS' ? 'warning' : 'danger',
+        titulo: item.decisao,
+        texto: item.numero + ' · ' + item.acao
     };
 }
 
 function renderizarPortfolio(lista, selecionada = null) {
     const dados = normalizarPortfolio(lista);
     const total = dados.length;
-    const mediaScore = total ? dados.reduce((acc, item) => acc + item.score, 0) / total : 0;
-    const mediaEficiencia = total ? dados.reduce((acc, item) => acc + item.eficiencia, 0) / total : 0;
+    const mediaScore = media(dados,'score');
+    const mediaEficiencia = media(dados,'eficiencia');
     const projetos = dados.reduce((acc, item) => acc + item.projetos, 0);
 
     document.getElementById('portfolioTotal').textContent = total.toLocaleString('pt-BR');
-    document.getElementById('portfolioScore').textContent = mediaScore.toLocaleString('pt-BR', { maximumFractionDigits: 1 });
+    document.getElementById('portfolioScore').textContent = mediaScore?.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) ?? '—';
     document.getElementById('portfolioEfficiency').textContent = formatarPercentual(mediaEficiencia);
     document.getElementById('portfolioProjects').textContent = projetos.toLocaleString('pt-BR');
 
     document.getElementById('anviRadarList').innerHTML = dados.slice(0, 4).map(item => `
-        <button type="button" class="anvi-radar-item" onclick="selecionarAnviRadar(decodeURIComponent('${encodeURIComponent(item.numero)}'))">
+        <button type="button" class="anvi-radar-item" data-id="${escapeHtml(item.id)}">
             <span>
                 <strong>${escapeHtml(item.numero)}</strong>
                 <span>${escapeHtml(item.cliente)} · ${escapeHtml(item.projeto)}</span>
@@ -166,6 +98,11 @@ function renderizarPortfolio(lista, selecionada = null) {
         </button>
     `).join('');
 
+    const radar = document.getElementById('anviRadarList');
+    if (!dados.length) radar.textContent = 'Nenhuma ANVI cadastrada.';
+    radar.querySelectorAll?.('button[data-id]').forEach(button => {
+        button.addEventListener('click', () => selecionarAnviRadar(button.dataset.id));
+    });
     document.getElementById('suggestionsGrid').innerHTML = dados.slice(0, 3).map(item => {
         const sugestao = sugestaoParaANVI(item);
         return `
@@ -182,17 +119,14 @@ function renderizarPortfolio(lista, selecionada = null) {
 
 function selecionarAnviRadar(numero) {
     document.getElementById('anviInput').value = numero;
-    if (!numero.startsWith('ANVI-DEMO')) {
-        carregarAnalise();
-    }
+    carregarAnalise();
 }
 
 function renderizarGraficosPortfolio(dados, selecionada = null) {
-    const labels = dados.map(item => item.numero.replace('ANVI-', ''));
-    const selectedScore = selecionada?.score ?? dados[0]?.score ?? 0;
-    const selectedExec = selecionada?.execucao ?? dados[0]?.eficiencia ?? 0;
-    const selectedPrazo = selecionada?.prazo ?? Math.max(35, 100 - (dados[0]?.payback || 24));
-    const selectedRisco = selecionada?.riscoScore ?? Math.max(20, 100 - (dados[0]?.risco || 35));
+    const selectedScore = selecionada?.score ?? null;
+    const selectedExec = selecionada?.execucao ?? null;
+    const selectedPrazo = selecionada?.prazo ?? null;
+    const selectedRisco = selecionada?.riscoScore ?? null;
 
     const efficiencyData = {
         labels: ['Score geral', 'Execução', 'Prazo', 'Risco controlado'],
@@ -207,8 +141,8 @@ function renderizarGraficosPortfolio(dados, selecionada = null) {
                 data: [
                     media(dados, 'score'),
                     media(dados, 'eficiencia'),
-                    media(dados.map(item => ({ valor: Math.max(35, 100 - item.payback) })), 'valor'),
-                    media(dados.map(item => ({ valor: Math.max(20, 100 - item.risco) })), 'valor')
+                    media(dados,'prazo'),
+                    media(dados,'riscoScore')
                 ],
                 backgroundColor: '#d89b2b'
             }
@@ -218,7 +152,7 @@ function renderizarGraficosPortfolio(dados, selecionada = null) {
     const riskData = {
         datasets: [{
             label: 'ANVIs',
-            data: dados.map(item => ({
+            data: dados.filter(item => item.margem != null).map(item => ({
                 x: item.risco,
                 y: item.margem,
                 r: Math.max(7, item.score / 7),
@@ -274,30 +208,63 @@ function renderizarGraficosPortfolio(dados, selecionada = null) {
 }
 
 function media(lista, chave) {
-    if (!Array.isArray(lista) || !lista.length) return 0;
-    return Number((lista.reduce((acc, item) => acc + Number(item[chave] || 0), 0) / lista.length).toFixed(1));
+    const validos = lista.filter(item => Number.isFinite(item[chave]));
+    if (!validos.length) return null;
+    return Number((validos.reduce((sum, item) => sum + item[chave], 0) / validos.length).toFixed(1));
 }
 
-function atualizarInteligenciaComAnalise(data) {
-    const scores = data.viabilidade?.scores_por_area || {};
-    const indicadores = data.indicadores_financeiros || {};
-    const atual = {
-        id: data.anvi?.id,
-        numero: data.anvi?.numero || data.anvi?.id || 'ANVI selecionada',
-        cliente: data.anvi?.cliente || 'Cliente',
-        projeto: data.anvi?.projeto || 'Projeto',
-        score: Number(data.viabilidade?.score_geral || 0),
-        margem: Number(indicadores.margem_esperada_pct || 0),
-        payback: Number(indicadores.payback_meses || 0),
-        eficiencia: Number(scores.execucao ?? scores.planejamento ?? 0),
-        projetos: data.projeto_vinculado ? 1 : 0,
-        risco: Math.max(0, 100 - Number(scores.risco || 0)),
-        execucao: Number(scores.execucao || 0),
-        prazo: Number(scores.prazo || 0),
-        riscoScore: Number(scores.risco || 0)
+async function atualizarInteligenciaComAnalise(data) {
+    const version = ++portfolioVersion;
+    const scores = data?.viabilidade?.scores_por_area || {};
+    const atual = data ? {
+        score: data.viabilidade?.score_geral, execucao: scores.execucao,
+        prazo: scores.prazo, riscoScore: scores.risco
+    } : null;
+    try {
+        const response = await fetch('api/dashboard_viabilidade_simple.php?portfolio=1', { cache: 'no-store' });
+        if (!response.ok) throw new Error('Carteira indisponível');
+        const body = await response.json();
+        if (version === portfolioVersion) renderizarPortfolio(body.portfolio, atual);
+    } catch (error) {
+        if (version !== portfolioVersion) return;
+        renderizarPortfolio([], atual);
+        document.getElementById('anviRadarList').textContent = 'Não foi possível atualizar a carteira.';
+    }
+}
+
+function renderizarComparacao(comparacao) {
+    const container = document.getElementById('projectComparison');
+    if (!comparacao?.indicadores) {
+        container.textContent = 'Comparação indisponível.';
+        return;
+    }
+    const format = (v, unit) => {
+        if (v == null) return 'Sem dados';
+        if (unit === 'R$') return formatarMoeda(v);
+        return Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + ' ' + escapeHtml(unit);
     };
-    const portfolio = [atual, ...demoPortfolio.filter(item => item.numero !== atual.numero)].slice(0, 5);
-    renderizarPortfolio(portfolio, atual);
+    const rows = Object.values(comparacao.indicadores).map(m =>
+        '<tr><th scope="row">' + escapeHtml(m.indicador) + '</th><td>' + format(m.previsto, m.unidade) +
+        '</td><td>' + format(m.realizado, m.unidade) + '</td><td>' +
+        format(m.diferenca, m.unidade === '%' ? 'p.p.' : m.unidade) + '</td><td>' +
+        (m.unidade === '%' ? '—' : formatarPercentual(m.desvio_pct)) + '</td></tr>'
+    ).join('');
+    const names = {kom:'Kick-off', ferramental:'Ferramental', cadBomFt:'CAD / BOM / FT', tryout:'Tryout', entrega:'Entrega', psw:'PSW', handover:'Handover'};
+    const phases = Object.entries(comparacao.etapas || {}).map(([k, v]) =>
+        '<tr><th scope="row">' + escapeHtml(names[k] || k) + '</th><td>' + formatarData(v.previsto) +
+        '</td><td>' + formatarData(v.realizado) + '</td><td>' + (v.dias ?? '—') + '</td></tr>'
+    ).join('');
+    const trial = comparacao.tryout || {};
+    const delivery = comparacao.entrega || {};
+    container.innerHTML = `
+        <p>Última competência <strong>${escapeHtml(comparacao.competencia || 'não informada')}</strong> · Valores mensais, exceto investimento acumulado, retorno e indicadores do lote.</p>
+        <div class="comparison-scroll" tabindex="0"><table aria-label="Previsto e realizado">
+          <thead><tr><th>Indicador</th><th>ANVI</th><th>Projeto</th><th>Diferença</th><th>Desvio</th></tr></thead>
+          <tbody>${rows}</tbody></table></div>
+        <p>O ROI anualiza o lucro do mês. O prazo de retorno usa o mesmo lucro. O Cpk mínimo padrão é 1,33 quando a ANVI não define outra meta.</p>
+        <p><strong>Lote de tryout</strong> · Entrada ${format(trial.entrada,'')} · Saída ${format(trial.saida,'')} · Perdas ${format(trial.perdas,'')}</p>
+        <p><strong>Entrega do projeto</strong> · Prevista ${formatarData(delivery.previsto)} · Realizada ${formatarData(delivery.realizado)}</p>
+        ${phases ? '<details><summary>Ver prazos por etapa e dias de desvio</summary><div class="comparison-scroll" tabindex="0"><table><thead><tr><th>Etapa</th><th>Planejada</th><th>Concluída</th><th>Dias de desvio</th></tr></thead><tbody>' + phases + '</tbody></table></div></details>' : ''}`;
 }
 
 function renderizarPrioridades(decisao) {
@@ -339,7 +306,7 @@ function renderizarDecisao(data) {
     const decisao = data.decisao || {};
     const viab = data.viabilidade || {};
     const indicadores = data.indicadores_financeiros || {};
-    const scoreClass = obterClasseScore(viab.score_geral);
+    const scoreClass = decisao.tom === 'danger' ? 'score-low' : obterClasseScore(viab.score_geral);
     const decisionMain = document.getElementById('decisionMain');
     const tom = decisao.tom || 'success';
     const statusClass = viab.status === 'VIÁVEL'
@@ -375,9 +342,9 @@ function renderizarProjetoVinculado(projeto) {
     document.getElementById('linkedProjectStatus').textContent = `Status: ${projeto.status || '-'}`;
     document.getElementById('linkedProjectLeader').textContent = `Líder: ${projeto.lider || '-'}`;
     document.getElementById('linkedProjectTasks').textContent = `Tarefas: ${Number(projeto.tarefas_concluidas || 0)}/${Number(projeto.tarefas_total || 0)}`;
-    document.getElementById('linkedProjectLate').textContent = `Atrasos: ${Number(projeto.tarefas_atrasadas || 0)}`;
+    document.getElementById('linkedProjectLate').textContent = `Em atraso ${Number(projeto.tarefas_atrasadas || 0)} · Concluídas com atraso ${Number(projeto.concluidas_com_atraso || 0)}`;
     document.getElementById('linkedProjectProgressBar').style.width = `${progresso}%`;
-    document.getElementById('linkedProjectProgressText').textContent = `${progresso.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% concluído · ${formatarPercentual(projeto.pontualidade_pct)} de pontualidade`;
+    document.getElementById('linkedProjectProgressText').textContent = `${progresso.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% concluído · Pontualidade ${formatarPercentual(projeto.pontualidade_pct)}`;
 
     const link = document.getElementById('linkedProjectUrl');
     if (projeto.url) {
@@ -459,6 +426,7 @@ function renderizarIndicadoresFinanceiros(indicadores, alertas) {
                 ${escapeHtml(alerta.mensagem)}
             </div>
         `).join('')
+        : indicadores.desvio_estimado_realizado_pct == null ? '<div class="financial-alert">Desvio indisponível. Confira os custos previstos e realizados.</div>'
         : '<div class="financial-alert"><strong>OK:</strong> sem alertas financeiros relevantes para os critérios atuais.</div>';
 }
 
@@ -475,7 +443,7 @@ function renderizarComparativoRevisoes(comparativo) {
         ['Margem', formatarPercentual(variacoes.margem_esperada_pct), variacoes.margem_esperada_pct],
         ['Custo total', formatarMoeda(variacoes.custo_total), variacoes.custo_total],
         ['Preço sugerido', formatarMoeda(variacoes.preco_sugerido), variacoes.preco_sugerido],
-        ['Payback', formatarPayback(variacoes.payback_meses), variacoes.payback_meses],
+        ['Payback', variacoes.payback_meses == null ? 'Indisponível' : formatarMeses(variacoes.payback_meses), variacoes.payback_meses],
         ['ROI', formatarPercentual(variacoes.roi_esperado_pct), variacoes.roi_esperado_pct]
     ];
 
@@ -511,7 +479,7 @@ function renderizarAnalise(analise) {
             <div class="analise-item financeiro">
                 <div class="row align-items-center">
                     <div class="col-md-3 text-center">
-                        <div class="score-badge ${obterClasseScore(fin.score)}">${fin.score}</div>
+                        <div class="score-badge ${obterClasseScore(fin.score)}">${fin.score ?? '—'}</div>
                     </div>
                     <div class="col-md-9">
                         <h4>Financeiro</h4>
@@ -540,12 +508,12 @@ function renderizarAnalise(analise) {
             <div class="analise-item planejamento">
                 <div class="row align-items-center">
                     <div class="col-md-3 text-center">
-                        <div class="score-badge ${obterClasseScore(plan.score)}">${plan.score}</div>
+                        <div class="score-badge ${obterClasseScore(plan.score)}">${plan.score ?? '—'}</div>
                     </div>
                     <div class="col-md-9">
                         <h4>Planejamento</h4>
                         <p><strong>Fases:</strong> ${Number(plan.fases || 0).toLocaleString('pt-BR')}</p>
-                        <p><strong>Duração:</strong> ${formatarPayback(plan.duracao_meses)}</p>
+                        <p><strong>Duração:</strong> ${formatarMeses(plan.duracao_meses)}</p>
                         ${detalhesProjeto}
                     </div>
                 </div>
@@ -559,12 +527,12 @@ function renderizarAnalise(analise) {
             <div class="analise-item qualidade">
                 <div class="row align-items-center">
                     <div class="col-md-3 text-center">
-                        <div class="score-badge ${obterClasseScore(qual.score)}">${qual.score}</div>
+                        <div class="score-badge ${obterClasseScore(qual.score)}">${qual.score ?? '—'}</div>
                     </div>
                     <div class="col-md-9">
                         <h4>Qualidade</h4>
-                        <p><strong>Cobertura de Testes:</strong> ${formatarPercentual(qual.cobertura_testes)}</p>
-                        <p><strong>Score de Código:</strong> ${Number(qual.score_codigo || 0).toLocaleString('pt-BR')}</p>
+                        <p>Fases do APQP completas ${Number(qual.fases_completas || 0)}/7 · Respostas negativas ${Number(qual.apqp_nao || 0)}</p>
+                        <p>Características medidas ${Number(qual.cpk_medido || 0)} · Abaixo do Cpk mínimo ${Number(qual.cpk_abaixo || 0)}</p>
                     </div>
                 </div>
             </div>
@@ -577,7 +545,7 @@ function renderizarAnalise(analise) {
             <div class="analise-item planejamento">
                 <div class="row align-items-center">
                     <div class="col-md-3 text-center">
-                        <div class="score-badge ${obterClasseScore(exec.score)}">${exec.score}</div>
+                        <div class="score-badge ${obterClasseScore(exec.score)}">${exec.score ?? '—'}</div>
                     </div>
                     <div class="col-md-9">
                         <h4>Execução</h4>
@@ -596,7 +564,7 @@ function renderizarAnalise(analise) {
             <div class="analise-item qualidade">
                 <div class="row align-items-center">
                     <div class="col-md-3 text-center">
-                        <div class="score-badge ${obterClasseScore(prazo.score)}">${prazo.score}</div>
+                        <div class="score-badge ${obterClasseScore(prazo.score)}">${prazo.score ?? '—'}</div>
                     </div>
                     <div class="col-md-9">
                         <h4>Prazo</h4>
@@ -634,12 +602,13 @@ function renderizarAnalise(analise) {
             <div class="analise-item recursos">
                 <div class="row align-items-center">
                     <div class="col-md-3 text-center">
-                        <div class="score-badge ${obterClasseScore(rec.score)}">${rec.score}</div>
+                        <div class="score-badge ${obterClasseScore(rec.score)}">${rec.score ?? '—'}</div>
                     </div>
                     <div class="col-md-9">
                         <h4>Recursos</h4>
-                        <p><strong>Equipe:</strong> ${Number(rec.equipe || 0).toLocaleString('pt-BR')} pessoas</p>
-                        <p><strong>Especialistas:</strong> ${Number(rec.especialistas || 0).toLocaleString('pt-BR')}</p>
+                        <p>Previstos na ANVI · ${escapeHtml(rec.previstos?.join(', ') || 'Sem dados')}</p>
+                        <p>Utilizados no tryout · ${escapeHtml(rec.utilizados?.join(', ') || 'Sem dados')}</p>
+                        <p>Faltantes · ${escapeHtml(rec.faltantes?.join(', ') || '—')} · Adicionais · ${escapeHtml(rec.extras?.join(', ') || '—')}</p>
                     </div>
                 </div>
             </div>
@@ -658,8 +627,8 @@ function renderizarCompatibilidades(compatibilidades) {
     }
 
     compatibilidades.forEach(comp => {
-        const classe = comp.status === 'compativel' ? 'compativel' : 'incompativel';
-        const icone = comp.status === 'compativel' ? 'check-circle text-success' : 'times-circle text-danger';
+        const classe = comp.status === 'sem_dados' ? '' : comp.status === 'compativel' ? 'compativel' : 'incompativel';
+        const icone = comp.status === 'sem_dados' ? 'minus-circle text-muted' : comp.status === 'compativel' ? 'check-circle text-success' : 'times-circle text-danger';
         
         html += `
             <div class="compatibilidade-item ${classe}">
@@ -669,7 +638,7 @@ function renderizarCompatibilidades(compatibilidades) {
                     </div>
                     <div class="col-md-4">
                         <h5>${escapeHtml(comp.area)}</h5>
-                        <p class="mb-0"><strong>Score:</strong> ${Number(comp.score || 0).toLocaleString('pt-BR')}</p>
+                        <p class="mb-0"><strong>Score:</strong> ${comp.score?.toLocaleString('pt-BR') ?? '—'}</p>
                     </div>
                     <div class="col-md-6">
                         <p class="mb-0">${escapeHtml(comp.detalhes)}</p>
@@ -727,12 +696,14 @@ function carregarAnalise() {
             document.getElementById('resultsContainer').style.display = 'block';
 
             // Populate executive summary
-            document.getElementById('anviNumero').textContent = data.anvi.numero || data.anvi.id || 'N/A';
+            document.getElementById('anviNumero').textContent = (data.anvi.numero || data.anvi.id || 'N/A') + (data.anvi.revisao ? ' Rev. ' + data.anvi.revisao : '');
             document.getElementById('anviCliente').textContent = data.anvi.cliente || 'N/A';
             document.getElementById('anviProjeto').textContent = data.anvi.projeto || 'N/A';
             document.getElementById('anviStatus').textContent = data.anvi.status || 'N/A';
             document.getElementById('anviData').textContent = `Data ANVI: ${formatarData(data.anvi.data_anvi)}`;
             renderizarDecisao(data);
+            renderizarComparacao(data.comparacao);
+            window.ViabixHistorico?.render(document.getElementById('dashboardMonthly'), data.comparacao);
 
             renderizarIndicadoresFinanceiros(data.indicadores_financeiros || {}, data.alertas_financeiros || []);
             renderizarComparativoRevisoes(data.comparativo_revisoes || {});
@@ -777,12 +748,15 @@ document.getElementById('anviInput').addEventListener('input', function(e) {
 });
 
 document.addEventListener('DOMContentLoaded', function() {
-    renderizarPortfolio(demoPortfolio);
     buscarSugestoesANVI('');
     const params = new URLSearchParams(window.location.search);
     const anviId = params.get('anvi_id');
     if (anviId) {
         document.getElementById('anviInput').value = anviId;
-        carregarAnalise();
+        carregarAnalise().then(() => {
+            if (portfolioVersion === 0) atualizarInteligenciaComAnalise(null);
+        });
+    } else {
+        atualizarInteligenciaComAnalise(null);
     }
 });

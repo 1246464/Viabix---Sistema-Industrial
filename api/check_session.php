@@ -53,6 +53,7 @@ if ($user && isset($_SESSION['user_id'])) {
         $tenantAware = true;
         
         $select = 'id, login, nome, nivel, ultimo_acesso';
+        if (viabixHasColumn('usuarios', 'email')) $select .= ', email';
         if ($tenantAware) {
             $select .= ', tenant_id';
         }
@@ -105,6 +106,7 @@ if ($user && isset($_SESSION['user_id'])) {
                     'nome' => $user['nome'],
                     'nivel' => $_SESSION['user_level'],
                     'nivel_original' => $user['nivel'],
+                    'admin_saas' => $_SESSION['user_level'] === 'admin' && viabixPlatformAdmin($user['id']),
                     'ultimo_acesso' => $user['ultimo_acesso']
                 ],
                 // Campos adicionais para compatibilidade
