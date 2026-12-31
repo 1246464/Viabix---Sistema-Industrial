@@ -119,7 +119,7 @@ for path in "master.php?op=panel&action=overview" perfil.php seguranca.php integ
   [[ $(curl --max-time 10 -sS -o /dev/null -w '%{http_code}' "$base/api/$path") == 401 ]]
 done
 # A presença de um transporte não confirma a entrega em uma caixa postal.
-if php -r '
+if [[ $(mysql -NB "$db" -e 'SELECT COUNT(*) FROM perfil_remetente WHERE id=1') == 1 ]] || php -r '
 require "bootstrap_env.php";
 $provider=getenv("MAIL_PROVIDER") ?: "smtp";
 $ready=match($provider) {

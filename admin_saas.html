@@ -116,6 +116,18 @@
             <button id="logoutMaster" hidden>Sair do Master</button>
         </div>
 
+        <details hidden id="sender" class="card" style="margin-bottom:16px">
+            <summary style="cursor:pointer;font-weight:700">Verificação de e-mail</summary>
+            <p id="senderState" class="muted" style="margin:12px 0"></p>
+            <p class="muted">Use um remetente verificado no SendGrid e uma chave restrita à permissão Mail Send. O teste será enviado ao e-mail do Master. Esta configuração vale para as alterações de e-mail pessoal e financeiro.</p>
+            <form id="senderForm" method="post" style="display:grid;gap:12px;margin:14px 0;max-width:520px">
+                <label>Remetente verificado<input id="senderFrom" style="width:100%" type="email" required maxlength="254"></label>
+                <label>Chave do SendGrid<input id="senderKey" style="width:100%" type="password" autocomplete="off" required maxlength="305"></label>
+                <button>Testar e salvar</button>
+                <button type="button" id="senderRemove" hidden>Remover configuração</button>
+            </form>
+            <p id="senderStatus" role="status"></p>
+        </details>
         <div id="alert" class="alert"></div>
 
         <div class="grid">
@@ -259,7 +271,7 @@
         </div>
     </div>
 
-    <script src="assets/js/admin-saas.js?v=perfil1"></script>
+    <script src="assets/js/admin-saas.js?v=perfil2"></script>
 
 <script src="assets/js/cookie-notice.js" defer></script>
 </body>

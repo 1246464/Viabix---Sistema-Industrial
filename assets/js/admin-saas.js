@@ -20,6 +20,39 @@ const paymentStatusFilter = document.getElementById('paymentStatusFilter');
 const paymentPeriodFilter = document.getElementById('paymentPeriodFilter');
 const paymentFilterButton = document.getElementById('paymentFilterButton');
 
+async function setupSender() {
+    const el = id => document.getElementById(id);
+    const url = 'api/master.php?op=panel&action=remetente';
+    async function refresh() {
+        const config = await (await fetch(url,{cache:'no-store'})).json();
+        if (!config.success) throw new Error('Falha ao consultar o remetente.');
+        el('senderFrom').value = config.remetente || '';
+        el('senderRemove').hidden = !config.remetente;
+        el('senderState').textContent = config.remetente ? 'SendGrid configurado para ' + config.remetente : 'Usando a configuração padrão do servidor.';
+    }
+    async function save(body) {
+        el('senderForm').inert = true;
+        el('senderStatus').textContent = 'Aguarde…';
+        try {
+            const response = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json',
+                'X-CSRF-Token':window.viabixCsrfToken},body:JSON.stringify(body)});
+            const result = await response.json();
+            el('senderStatus').textContent = result.message || 'Recarregue a página.';
+            if (result.success) await refresh();
+        } catch { el('senderStatus').textContent='Não foi possível confirmar. Recarregue a página.'; }
+        finally { el('senderForm').inert=false; el('senderKey').value=''; }
+    }
+    el('senderForm').onsubmit = e => {
+        e.preventDefault();
+        save({remetente:el('senderFrom').value.trim(),chave:el('senderKey').value.trim()});
+    };
+    el('senderRemove').onclick = () => {
+        if (confirm('Remover o remetente e voltar à configuração do servidor?')) save({remover:true});
+    };
+    await refresh();
+    el('sender').hidden=false;
+}
+
 const masterMode = new URLSearchParams(location.search).has('master');
 const adminEndpoint = masterMode ? 'api/master.php?op=panel&' : 'api/admin_saas.php?';
 async function readPanel(response) {
@@ -552,6 +585,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.viabixCsrfToken = session.csrf_token;
         if (masterMode) {
             document.getElementById('adminBack').hidden = true;
+            setupSender().catch(() => showAlert('Não foi possível consultar o remetente.'));
             const logout = document.getElementById('logoutMaster');
             logout.hidden = false;
             logout.onclick = async () => {

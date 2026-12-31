@@ -51,6 +51,15 @@ function viabixSendEmail($to, $template, $data = [], $subject = null) {
             'from_name' => getenv('MAIL_FROM_NAME') ?: 'Viabix'
         ];
         
+        // Configuração exclusiva das confirmações de perfil, gerida pelo Master.
+        if ($template==='perfil') {
+            $config=mfaQuery('SELECT remetente,cofre FROM perfil_remetente WHERE id=1',[])->fetch(PDO::FETCH_ASSOC);
+            if ($config) {
+                $email['from']=$config['remetente'];
+                $email['from_name']='Via Bix';
+                return viabixSendEmailSendGrid($email,mfaOpen($config['cofre'],['perfil',$config['remetente']]));
+            }
+        }
         // Send based on provider
         $provider = getenv('MAIL_PROVIDER') ?: VIABIX_EMAIL_PROVIDER_SMTP;
         
@@ -130,8 +139,8 @@ function viabixSendEmailSmtp($email) {
  * Send email via SendGrid API
  * Requires MAIL_SENDGRID_API_KEY in .env
  */
-function viabixSendEmailSendGrid($email) {
-    $api_key = getenv('MAIL_SENDGRID_API_KEY');
+function viabixSendEmailSendGrid($email, $api_key=null) {
+    $api_key ??= getenv('MAIL_SENDGRID_API_KEY');
     if (empty($api_key)) {
         return [
             'success' => false,
@@ -182,6 +191,7 @@ function viabixSendEmailSendGrid($email) {
                 'Authorization: Bearer ' . $api_key,
                 'Content-Type: application/json'
             ],
+            'follow_location' => 0,
             'content' => json_encode($payload),
             'timeout' => 10
         ]

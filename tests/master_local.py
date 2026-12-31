@@ -72,6 +72,9 @@ def run():
     other,_=signup('starter')
     target=other.get(ROOT+'api/check_session.php').json()['tenant']['id']
     master.headers['X-CSRF-Token']=master.get(api).json()['csrf_token']
+    assert master.get(panel+'remetente').ok
+    assert master.post(panel+'remetente',json=dict(remetente=email,chave='invalida')).status_code==422
+    assert customer.get(panel+'remetente').status_code==401
     from perfil_local import payload
     profile=panel+'perfil&empresa='+target
     company=master.get(profile).json()['empresa']

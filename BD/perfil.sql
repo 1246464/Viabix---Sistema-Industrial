@@ -25,3 +25,10 @@ CREATE TABLE IF NOT EXISTS perfil_historico (
  criado TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
  INDEX(tenant_id,criado)
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS perfil_remetente (
+ id TINYINT PRIMARY KEY,
+ remetente VARCHAR(254) NOT NULL,
+ cofre VARBINARY(512) NOT NULL,
+ CHECK (id=1)
+) ENGINE=InnoDB;
