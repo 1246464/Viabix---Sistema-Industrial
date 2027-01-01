@@ -30,7 +30,14 @@ $itens=[];
 if (empty($_GET['resumo'])) {
     $offset=max(0,(int)($_GET['inicio']??0));
     if (!empty($_GET['pendentes'])) $where.=' AND e.lido IS NULL';
-    $itens=mfaQuery('SELECT a.id,a.titulo,a.mensagem,a.categoria,a.prioridade,a.criado,a.evento,e.lido'.$from.$where.
-        " ORDER BY (e.lido IS NULL) DESC,a.prioridade DESC,a.id DESC LIMIT 15 OFFSET $offset",$args)->fetchAll(PDO::FETCH_ASSOC);
+    if (isset($_GET["aviso"])) { $where.=" AND a.id=?"; $args[]=(int)$_GET["aviso"]; }
+    $order='(e.lido IS NULL) DESC,a.prioridade DESC,a.id DESC';
+    if (isset($_GET['depois'])) {
+        $where.=' AND e.lido IS NULL AND a.id>?';
+        $args[]=max(0,(int)$_GET['depois']);
+        $order='a.id ASC';
+    }
+    $itens=mfaQuery('SELECT a.id,a.titulo,a.mensagem,a.categoria,a.prioridade,a.criado,a.evento,a.expira,e.lido'.$from.$where.
+        " ORDER BY $order LIMIT 15 OFFSET $offset",$args)->fetchAll(PDO::FETCH_ASSOC);
 }
 avisoResposta($counts+['itens'=>$itens,'csrf_token'=>viabixGetCsrfToken(),'usuario'=>$user['id'],'empresa'=>$user['tenant_id']]);

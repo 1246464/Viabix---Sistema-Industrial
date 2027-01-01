@@ -204,6 +204,7 @@ fun HomeScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    com.viabix.app.PushBell()
                     IconButton(onClick = {
                         Log.d("HomeScreen", "Botão Sair clicado")
                         onLogout()

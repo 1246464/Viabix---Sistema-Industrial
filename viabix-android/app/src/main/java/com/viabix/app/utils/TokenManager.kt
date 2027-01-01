@@ -108,6 +108,7 @@ class TokenManager @Inject constructor(
     }
 
     suspend fun clearToken() {
+        val previous = getToken()
         context.dataStore.edit { preferences ->
             preferences.remove(ENCRYPTED_TOKEN_KEY)
             preferences.remove(LEGACY_TOKEN_KEY)
@@ -116,6 +117,7 @@ class TokenManager @Inject constructor(
             preferences.remove(USER_LOGIN_KEY)
             preferences.remove(USER_LEVEL_KEY)
         }
+        com.viabix.app.Push.logout(context, previous)
     }
 
     private fun encryptToken(token: String): String {

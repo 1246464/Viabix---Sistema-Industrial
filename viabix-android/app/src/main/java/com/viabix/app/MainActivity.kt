@@ -54,7 +54,7 @@ class MainActivity : ComponentActivity() {
                             }
                             Box(Modifier.weight(1f)) { AppNavigation() }
                         }
-                    } else AppNavigation()
+                    } else Box(Modifier.fillMaxSize().safeDrawingPadding()) { AppNavigation() }
                 }
             }
         }

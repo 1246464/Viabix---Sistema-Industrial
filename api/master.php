@@ -57,6 +57,7 @@ if ($operation==='session' || $operation==='panel') {
     if (!$valid) masterDenied(401);
     $_SESSION['master_idle']=$now+900;
     define('VIABIX_MASTER_PANEL',true);
+    if (($_GET["action"]??"")==="firebase") { require __DIR__."/lib/firebase_master.php"; exit; }
     if (($_GET['action']??'')==='comunicados') {
         require __DIR__.'/lib/comunicados.php';
         exit;

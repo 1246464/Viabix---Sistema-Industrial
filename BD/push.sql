@@ -1,0 +1,26 @@
+CREATE TABLE IF NOT EXISTS push_android (
+ dispositivo CHAR(64) PRIMARY KEY,
+ token_hash CHAR(64) NOT NULL UNIQUE,
+ segredo VARBINARY(4100) NOT NULL,
+ tenant_id VARCHAR(64) NOT NULL,
+ usuario_id VARCHAR(64) NOT NULL,
+ versao VARCHAR(128) NOT NULL,
+ inicio BIGINT UNSIGNED NOT NULL,
+ vence BIGINT NOT NULL,
+ INDEX (tenant_id,usuario_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS push_recibos (
+ dispositivo CHAR(64) NOT NULL,
+ aviso_id BIGINT UNSIGNED NOT NULL,
+ tentativas INT NOT NULL,
+ proxima BIGINT NULL,
+ PRIMARY KEY (dispositivo,aviso_id),
+ FOREIGN KEY(dispositivo) REFERENCES push_android(dispositivo) ON DELETE CASCADE,
+ FOREIGN KEY(aviso_id) REFERENCES avisos(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS push_config (
+ id TINYINT PRIMARY KEY,
+ android TEXT NOT NULL,
+ cofre BLOB NOT NULL,
+ verificado BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

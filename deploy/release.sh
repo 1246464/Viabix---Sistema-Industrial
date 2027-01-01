@@ -81,7 +81,7 @@ fi
 php -r 'require "bootstrap_env.php"; if(strlen(base64_decode(viabix_env("VIABIX_MFA_KEY",""),true))!==32) exit(1);'
 cp -p .env "$private/env.after"
 phase=migracao
-for f in planos_integracoes seguranca_automacao master perfil avisos; do
+for f in planos_integracoes seguranca_automacao master perfil avisos push; do
   git show "$TARGET_REF:BD/$f.sql" | mysql "$db"
 done
 echo "VIABIX_RELEASE banco atualizado" >&3
@@ -131,6 +131,13 @@ exit($ready ? 0 : 1);'; then
   echo "VIABIX_RELEASE transporte de email detectado" >&3
 else
   echo "VIABIX_RELEASE verificar transporte de email" >&3
+fi
+phase=push
+php ops/firebase.php prepare >&3
+if [[ -f ops/push.php ]]; then
+  [[ "$APP_DIR" =~ ^/[a-zA-Z0-9_/-]+$ ]]
+  printf "* * * * * www-data cd %s && /usr/bin/php ops/push.php\n" "$APP_DIR" > "$private/push-cron"
+  install -m 644 "$private/push-cron" /etc/cron.d/viabix-push
 fi
 trap - ERR
 echo "VIABIX_RELEASE OK $(git rev-parse --short HEAD) banco, sessão, páginas e permissões" >&3

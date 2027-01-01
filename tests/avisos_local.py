@@ -9,7 +9,8 @@ publish = ROOT+'api/master.php?op=panel&action=comunicados'
 
 def ui(page, tenant):
     page.click('#comunicadosLink')
-    page.select_option('[name=empresa]', tenant)
+    expect(page.locator('#firebaseProject')).to_contain_text('desativado')
+    page.select_option('[name=empresa]' , tenant)
     expect(page.locator('#person')).to_be_visible()
     page.fill('[name=titulo]', 'Nova funcionalidade')
     page.fill('[name=mensagem]', 'Confira <b>as novidades</b> no painel.')
@@ -65,7 +66,41 @@ def check(master,customer):
         return result['id']
     assert post(acao='prever',**dict(base,evento=None)).status_code==422
     assert post(acao='prever',empresa=tenant,usuario='inexistente',**base).status_code==422
+    import requests, uuid, subprocess, json
+    from equipe_local import PASSWORD
+    from master_local import fixture, php
+    fixture('DELETE FROM push_android')
+    config=ROOT+'api/master.php?op=panel&action=firebase'
+    assert b.get(config).status_code==401
+    assert master.post(config,json=dict(android={'client':[]})).status_code==422
+    assert master.get(config).json()['projeto'] is None
+    push=ROOT+'api/push.php'
+    mobile=requests.Session()
+    mobile.trust_env=False
+    jwt=mobile.post(ROOT+'api/login.php', data=dict(email=reader['email'],password=PASSWORD)).json()['token']
+    mobile.cookies.clear()
+    data=dict(dispositivo=str(uuid.uuid4()),token='x'*100,acao='ativar')
+    assert mobile.post(push,json=data).status_code==401
+    assert b.post(push,json=data).status_code==403
+    mobile.headers['Authorization']='Bearer '+jwt
+    assert mobile.post(push,json=dict(data,token='x')).status_code==422
+    assert mobile.post(push,json=data).ok
+    def batch(result='ok'):
+        return json.loads(subprocess.check_output([php,'-r', """
+            require "api/config.php"; require "api/lib/push.php";
+            if($pdo->query("SELECT DATABASE()")->fetchColumn()!=="viabix_homolog") exit(1);
+            $out=[]; pushBatch(function($m) use (&$out,$argv){$out[]=$m;return $argv[1];});
+            echo json_encode($out);""",result]))
+    assert not batch()
     direct=send(empresa=tenant,usuario=uid)
+    data['token']='y'*100
+    assert mobile.post(push,json=data).ok
+    delivered=batch('repetir')
+    assert len(delivered)==1 and delivered[0]['data']=={'aviso':str(direct)}
+    assert delivered[0]['token']==data['token'] and delivered[0]['android']['priority']=='NORMAL'
+    assert not batch()
+    fixture('UPDATE push_recibos SET proxima=1')
+    assert batch()==delivered and not batch()
     assert direct in ids(b) and direct not in ids(a) and direct not in ids(c)
     company=send(empresa=tenant)
     assert company in ids(a) and company in ids(b) and company not in ids(c)
@@ -88,4 +123,17 @@ def check(master,customer):
     from master_local import fixture
     fixture('UPDATE avisos SET expira=1 WHERE id='+str(int(company)))
     assert company not in ids(a)
+    security=batch()
+    assert len(security)==2 and all(int(m["data"]["aviso"]) not in (company,everyone,privileged) for m in security)
+    urgent=send(empresa=tenant,usuario=uid,prioridade=3)
+    assert [row["id"] for row in mobile.get(box+"?depois="+str(urgent-1)).json()["itens"]]==[urgent]
+    assert not mobile.get(box+"?depois="+str(urgent)).json()["itens"]
+    assert batch()[0]['android']['priority']=='HIGH'
+    url=box+'?pendentes=1&aviso='+str(urgent)
+    assert not a.get(url).json()['itens'] and len(mobile.get(url).json()['itens'])==1
+    assert b.post(box,json=dict(acao='ler',id=urgent)).ok and not mobile.get(url).json()['itens']
+    assert mobile.post(push,json=dict(data,acao='remover')).ok
+    send(empresa=tenant,usuario=uid)
+    assert not batch()
+    print('OK push JWT, rotação, prioridade, isolamento, leitura, repetição e logout')
     print('OK escopos, prévia, duplicação, prioridades, leitura individual, expiração e retirada')

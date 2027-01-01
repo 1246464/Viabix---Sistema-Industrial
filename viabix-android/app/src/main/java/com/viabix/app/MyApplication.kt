@@ -9,5 +9,6 @@ class MyApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         RetrofitClient.initialize(this)
+        Push.initialize(this)
     }
 }

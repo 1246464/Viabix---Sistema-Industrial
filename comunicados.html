@@ -8,7 +8,7 @@
 <title>Comunicados · Via Bix Master</title>
 <link href="assets/css/avisos.css?v=1" rel="stylesheet">
 <script defer src="assets/js/avisos.js?v=1"></script>
-<script defer src="assets/js/comunicados.js?v=1"></script>
+<script defer src="assets/js/comunicados.js?v=2"></script>
 </head>
 <body class="vb-news">
 <main>
@@ -49,5 +49,16 @@
 <div id="history"></div>
 <div class="bar"><button id="prev">Anterior</button><button id="next">Próxima</button></div></section>
 </div>
+<section id="firebase" hidden>
+<details><summary>Notificações no Android · <span id="firebaseProject"></span></summary>
+<p>Use os dois arquivos do mesmo projeto Firebase. O servidor guarda a chave privada criptografada. O celular recebe apenas a configuração pública.</p>
+<form id="connectFirebase">
+<label>Aplicativo Android com.viabix.app<input type="file" id="firebaseAndroid" accept=".json" required></label>
+<label>Conta de serviço com permissão de envio pelo Firebase Cloud Messaging<input type="file" id="firebaseServer" accept=".json" required></label>
+<div class="bar"><button class="primary">Validar e ativar</button>
+<button type="button" id="disableFirebase" hidden>Desativar envio rápido</button></div>
+</form>
+<p>A validação não envia avisos. Para testar a entrega, selecione apenas sua empresa e seu usuário em um novo comunicado.</p>
+</details></section>
 </main>
 </body></html>

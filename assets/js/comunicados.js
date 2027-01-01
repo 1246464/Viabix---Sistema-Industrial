@@ -8,8 +8,8 @@
         el('status').classList.toggle('error',error);
         if(text) el('status').focus();
     }
-    async function request(query='',payload=null) {
-        const response=await fetch(url+query,{cache:'no-store',method:payload?'POST':'GET',
+    async function request(query='',payload=null, endpoint=url) {
+        const response=await fetch(endpoint+query,{cache:'no-store',method:payload?'POST':'GET',
             headers:{'Content-Type':'application/json','X-CSRF-Token':csrf},body:payload?JSON.stringify(payload):undefined});
         if(response.status===401) location.replace('master.html');
         const result=await response.json();
@@ -102,6 +102,32 @@
     el('prev').onclick=run(async()=>{offset-=10;await refresh();});
     el('next').onclick=run(async()=>{offset+=10;await refresh();});
     el('reload').onclick=run(()=>refresh());
+    const firebaseApi='api/master.php?op=panel&action=firebase';
+    async function firebaseState(){
+        const result=await request('',null,firebaseApi);
+        el('firebaseProject').textContent=result.projeto||'Envio rápido desativado';
+        el('disableFirebase').hidden=!result.projeto;
+        el('firebase').hidden=false;
+    }
+    el('connectFirebase').onsubmit=run(async()=>{
+        const read=async id=>{
+            const file=el(id).files[0];
+            if(!file || file.size>30000) throw Error('Confira o tamanho do arquivo JSON.');
+            try { return JSON.parse(await file.text()); }
+            catch { throw Error('Arquivo JSON inválido.'); }
+        };
+        try {
+            const result=await request('',{android:await read('firebaseAndroid'),servidor:await read('firebaseServer')},firebaseApi);
+            await firebaseState();
+            status(result.message);
+        } finally { el('connectFirebase').reset(); }
+    });
+    el('disableFirebase').onclick=run(async()=>{
+        if(!confirm('Desativar o envio rápido para todos os celulares? A consulta periódica continuará.')) return;
+        const result=await request('',{remover:true},firebaseApi);
+        await firebaseState();
+        status(result.message);
+    });
     window.addEventListener('pageshow',e=>{if(e.persisted) location.reload();});
     run(async()=>{
         const session=await (await fetch('api/master.php',{cache:'no-store'})).json();
@@ -109,5 +135,6 @@
         csrf=session.csrf_token;
         await refresh(true);
         el('workspace').hidden=false;
+        await firebaseState();
     })();
 })();
