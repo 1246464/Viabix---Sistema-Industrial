@@ -2,6 +2,18 @@
 if (!defined('VIABIX_MASTER_PANEL')) exit;
 require_once __DIR__.'/firebase_config.php';
 require_once __DIR__.'/push.php';
+if ($method==='GET' && isset($_GET['android'])) {
+    $config=firebaseSettings();
+    if (!$config) masterDenied(404);
+    $box=mfaQuery('SELECT cofre FROM push_config WHERE id=1',[])->fetchColumn();
+    $key=sodium_crypto_generichash('firebase-admin',mfaKey());
+    $account=json_decode(sodium_crypto_secretbox_open(substr($box,24),substr($box,0,24),$key),true);
+    $json=base64_decode($account['configFileContents']??'',true);
+    if (!$json || firebaseAndroid(json_decode($json,true)?:[])!=$config) masterDenied(404);
+    header('Content-Disposition: attachment; filename="google-services.json"');
+    header('X-Content-Type-Options: nosniff');
+    exit($json);
+}
 if ($method==='GET') masterReply(['projeto'=>firebaseSettings()['project']??null]);
 $input=json_decode(file_get_contents('php://input',false,null,0,65537),true);
 if (!empty($input['remover'])) {
@@ -18,6 +30,10 @@ if (($account['type']??'')!=='service_account' || ($account['project_id']??'')!=
     masterReply(['message'=>'Confira a conta de serviço do mesmo projeto Firebase.'],422);
 }
 $account=array_intersect_key($account,array_flip(['client_email','private_key','project_id']));
+$account['configFileContents']=base64_encode(json_encode(['project_info'=>[
+    'project_number'=>$android['sender'],'project_id'=>$android['project']],
+    'client'=>[['client_info'=>['mobilesdk_app_id'=>$android['app'],'android_client_info'=>['package_name'=>'com.viabix.app']],
+    'api_key'=>[['current_key'=>$android['key']]]]],'configuration_version'=>'1']));
 try {
     $auth=pushAuthorization($account);
     $url='https://fcm.googleapis.com/v1/projects/'.rawurlencode($account['project_id']).'/messages:send';

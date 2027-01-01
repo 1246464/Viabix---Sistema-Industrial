@@ -26,7 +26,7 @@ if ($mode==='prepare') {
     echo "VIABIX_FCM_PUBLIC ".base64_encode($pem)."\n";
     exit;
 }
-if (!$row) exit(2);
+if (!$row) { echo "VIABIX_FCM sem cadastro pendente\n"; exit; }
 $box=$row['cofre'];
 $account=json_decode(sodium_crypto_secretbox_open(substr($box,24),substr($box,0,24),$key),true,512,JSON_THROW_ON_ERROR);
 try {
@@ -37,15 +37,18 @@ try {
     $json=base64_decode($data['configFileContents']??'',true);
     $android=firebaseAndroid(json_decode($json,true)?:[]);
     if (($android['app']??'')!==$app || $android['project']!==$project) {
-        echo "VIABIX_FCM config ".(int)($data['error']['code']??0)."\n"; exit(1);
+        echo "VIABIX_FCM config ".(int)($data['error']['code']??0)." ".preg_replace('/[^A-Za-z0-9_.]/','',$data['error']['details'][0]['reason']??'')."\n"; exit(1);
     }
     $auth=pushAuthorization($account);
     [$status,$result]=pushPost("https://fcm.googleapis.com/v1/projects/$project/messages:send",
         json_encode(['validate_only'=>true,'message'=>['topic'=>'viabix_validacao','data'=>['aviso'=>'0']]]),
         "Content-Type: application/json\r\nAuthorization: Bearer ".$auth);
     if ($status!==200 || !is_array($result)) {echo "VIABIX_FCM validacao $status\n";exit(1);}
-    if (mfaQuery('UPDATE push_config SET id=1,android=?,verificado=? WHERE id=2 AND cofre=?',
-        [json_encode($android),time(),$box])->rowCount()!==1) exit(1);
+    $account['configFileContents']=$data['configFileContents'];
+    $nonce=random_bytes(24);
+    $updated=$nonce.sodium_crypto_secretbox(json_encode($account),$nonce,$key);
+    if (mfaQuery('UPDATE push_config SET id=1,android=?,verificado=?,cofre=? WHERE id=2 AND cofre=?',
+        [json_encode($android),time(),$updated,$box])->rowCount()!==1) exit(1);
     echo "VIABIX_FCM Android e envio validados\n";
 } catch (Throwable $e) {
     echo "VIABIX_FCM falha de autenticacao\n"; exit(1);

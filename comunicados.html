@@ -8,7 +8,7 @@
 <title>Comunicados · Via Bix Master</title>
 <link href="assets/css/avisos.css?v=1" rel="stylesheet">
 <script defer src="assets/js/avisos.js?v=1"></script>
-<script defer src="assets/js/comunicados.js?v=2"></script>
+<script defer src="assets/js/comunicados.js?v=3"></script>
 </head>
 <body class="vb-news">
 <main>
@@ -51,7 +51,8 @@
 </div>
 <section id="firebase" hidden>
 <details><summary>Notificações no Android · <span id="firebaseProject"></span></summary>
-<p>Use os dois arquivos do mesmo projeto Firebase. O servidor guarda a chave privada criptografada. O celular recebe apenas a configuração pública.</p>
+<a hidden id="downloadAndroidConfig" href="api/master.php?op=panel&amp;action=firebase&amp;android=1" download="google-services.json">Baixar google-services.json</a>
+<p>Para configurar manualmente, use os dois arquivos do mesmo projeto Firebase. O servidor guarda a chave privada criptografada. O celular recebe apenas a configuração pública.</p>
 <form id="connectFirebase">
 <label>Aplicativo Android com.viabix.app<input type="file" id="firebaseAndroid" accept=".json" required></label>
 <label>Conta de serviço com permissão de envio pelo Firebase Cloud Messaging<input type="file" id="firebaseServer" accept=".json" required></label>

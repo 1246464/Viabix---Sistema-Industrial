@@ -133,7 +133,7 @@ else
   echo "VIABIX_RELEASE verificar transporte de email" >&3
 fi
 phase=push
-php ops/firebase.php prepare >&3
+php ops/firebase.php activate >&3
 if [[ -f ops/push.php ]]; then
   [[ "$APP_DIR" =~ ^/[a-zA-Z0-9_/-]+$ ]]
   printf "* * * * * www-data cd %s && /usr/bin/php ops/push.php\n" "$APP_DIR" > "$private/push-cron"

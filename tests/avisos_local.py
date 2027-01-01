@@ -72,6 +72,8 @@ def check(master,customer):
     fixture('DELETE FROM push_android')
     config=ROOT+'api/master.php?op=panel&action=firebase'
     assert b.get(config).status_code==401
+    assert b.get(config+'&android=1').status_code==401
+    assert master.get(config+'&android=1').status_code==404
     assert master.post(config,json=dict(android={'client':[]})).status_code==422
     assert master.get(config).json()['projeto'] is None
     push=ROOT+'api/push.php'

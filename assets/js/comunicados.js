@@ -106,6 +106,7 @@
     async function firebaseState(){
         const result=await request('',null,firebaseApi);
         el('firebaseProject').textContent=result.projeto||'Envio rápido desativado';
+        el('downloadAndroidConfig').hidden=!result.projeto;
         el('disableFirebase').hidden=!result.projeto;
         el('firebase').hidden=false;
     }
