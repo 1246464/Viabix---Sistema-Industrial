@@ -65,6 +65,7 @@ async function verificarSessao() {
             document.getElementById('adminButton').style.display = data.user?.admin_saas ? 'inline-flex' : 'none';
             document.getElementById('billingButton').style.display = isAdmin ? 'inline-flex' : 'none';
             iniciarCentral(data, isAdmin);
+            window.iniciarAvisos?.(data);
             if (data.user?.nivel === 'visitante') document.getElementById('quickNewAnvi').style.display = 'none';
 
             const tenantBadge = document.getElementById('tenantBadge');

@@ -56,6 +56,8 @@ def run():
         for state in (before,after): state['user'].pop('ultimo_acesso',None)
         for k in ('user','tenant','subscription','features'):
             assert before[k]==after[k],(k,[v for v in before[k] if before[k][v]!=after[k][v]])
+        import avisos_local
+        avisos_local.ui(page,before['tenant']['id'])
         page.click('#logoutMaster')
         page.wait_for_url('**/master.html')
         assert ctx.request.get(panel+'overview').status==401
@@ -90,6 +92,7 @@ def run():
     assert r.ok and r.json()['success'],r.status_code
     assert other.get(ROOT+'api/check_session.php').json()['subscription']['status']=='ativa'
     assert customer.get(ROOT+'api/check_session.php').json()['subscription']==before['subscription']
+    avisos_local.check(master,customer)
     fixture('UPDATE plataforma_master SET ativo=0')
     assert master.get(panel+'overview').status_code==401
     print('OK convite, ativação, 2FA, sessão isolada, CSRF, painel, gestão, logout e revogação')

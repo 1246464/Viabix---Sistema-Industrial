@@ -585,6 +585,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         window.viabixCsrfToken = session.csrf_token;
         if (masterMode) {
             document.getElementById('adminBack').hidden = true;
+            document.getElementById('comunicadosLink').hidden=false;
             setupSender().catch(() => showAlert('Não foi possível consultar o remetente.'));
             const logout = document.getElementById('logoutMaster');
             logout.hidden = false;

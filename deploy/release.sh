@@ -81,7 +81,7 @@ fi
 php -r 'require "bootstrap_env.php"; if(strlen(base64_decode(viabix_env("VIABIX_MFA_KEY",""),true))!==32) exit(1);'
 cp -p .env "$private/env.after"
 phase=migracao
-for f in planos_integracoes seguranca_automacao master perfil; do
+for f in planos_integracoes seguranca_automacao master perfil avisos; do
   git show "$TARGET_REF:BD/$f.sql" | mysql "$db"
 done
 echo "VIABIX_RELEASE banco atualizado" >&3
@@ -109,12 +109,12 @@ curl -fsS --max-time 15 "${HEALTHCHECK_URL:-$base/api/healthcheck.php?scope=read
 php -r '$r=json_decode(file_get_contents($argv[1]),true); exit(($r["checks"]["database"]["status"]??"")==="ok" ? 0 : 1);' "$private/ready"
 curl -fsS --max-time 15 "$base/api/check_session.php" > "$private/session"
 php -r '$r=json_decode(file_get_contents($argv[1]),true); exit(isset($r["csrf_token"]) && $r["logado"]===false ? 0 : 1);' "$private/session"
-for file in perfil.html master.html admin_saas.html login.html dashboard.html diagnostico.html integracoes.html seguranca.html; do
+for file in comunicados.html perfil.html master.html admin_saas.html login.html dashboard.html diagnostico.html integracoes.html seguranca.html; do
   phase=$file
   curl -fsS --max-time 10 "$base/$file" > "$private/page"
   cmp "$file" "$private/page"
 done
-for path in "master.php?op=panel&action=overview" perfil.php seguranca.php integracoes.php v1/index.php; do
+for path in "master.php?op=panel&action=overview" avisos.php perfil.php seguranca.php integracoes.php v1/index.php; do
   phase=$path
   [[ $(curl --max-time 10 -sS -o /dev/null -w '%{http_code}' "$base/api/$path") == 401 ]]
 done

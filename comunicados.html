@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>Comunicados · Via Bix Master</title>
+<link href="assets/css/avisos.css?v=1" rel="stylesheet">
+<script defer src="assets/js/avisos.js?v=1"></script>
+<script defer src="assets/js/comunicados.js?v=1"></script>
+</head>
+<body class="vb-news">
+<main>
+<div class="bar"><strong>Via Bix · Master</strong><a class="link" href="admin_saas.html?master=1">Voltar ao painel</a></div>
+<h1>Comunicados</h1>
+<p class="meta">Publique na caixa de notificações do Via Bix. Nenhum e-mail será enviado.</p>
+<p id="status" role="status" tabindex="-1"></p>
+<div class="columns" id="workspace" hidden>
+<section>
+<form id="compose" method="post">
+<h2>Novo comunicado</h2>
+<div class="pair">
+<label>Categoria<select name="categoria"><option>Novidade</option><option>Atualização</option><option>Evento</option><option>Manutenção</option><option>Aviso</option></select></label>
+<label>Prioridade<select name="prioridade"><option value="1">Normal</option><option value="2">Importante</option><option value="3">Urgente</option></select></label>
+</div>
+<label>Título<input name="titulo" required maxlength="140" placeholder="Ex. Nova versão do Controle de Projetos"></label>
+<label>Mensagem<textarea name="mensagem" rows="5" required maxlength="2500" placeholder="Explique o que mudou e o que a pessoa precisa fazer."></textarea></label>
+<label id="when" hidden>Data e hora no seu fuso horário<input type="datetime-local" name="evento"></label>
+<label>Exibir por quantos dias?<input name="dias" type="number" min="1" max="180" value="30" required></label>
+<h2>Destinatários</h2>
+<label>Empresa<select name="empresa"><option value="">Todas as empresas ativas e em teste</option></select></label>
+<label id="person" hidden>Usuário<select name="usuario"><option value="">Toda a empresa</option></select></label>
+<div class="pair">
+<label>Plano<select name="plano"><option value="">Todos os planos</option></select></label>
+<label>Perfil<select name="perfil"><option value="">Todos os perfis</option><option value="admin">Administradores</option><option value="usuario">Editores</option><option value="visitante">Leitores</option></select></label>
+</div>
+<small>Os filtros são combinados. Somente usuários ativos no momento da publicação recebem o comunicado.</small>
+<button class="primary" id="review">Revisar comunicado</button>
+</form>
+<div id="preview" hidden>
+<h2>Revisar antes de publicar</h2>
+<div id="sample"></div>
+<p id="audience"></p>
+<div class="bar"><button id="edit">Editar</button><button class="primary" id="publish">Publicar agora</button></div>
+</div>
+</section>
+<section><div class="bar"><h2>Histórico</h2><button id="reload">Atualizar</button></div>
+<div id="history"></div>
+<div class="bar"><button id="prev">Anterior</button><button id="next">Próxima</button></div></section>
+</div>
+</main>
+</body></html>

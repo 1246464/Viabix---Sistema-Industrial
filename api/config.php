@@ -12,4 +12,5 @@ require_once __DIR__ . '/lib/schema.php';
 require_once __DIR__ . '/lib/auth_tenant.php';
 require_once __DIR__ . '/lib/billing_gateway.php';
 require_once __DIR__ . '/lib/armazenamento.php';
+require_once __DIR__ . '/lib/avisos.php';
 ?>

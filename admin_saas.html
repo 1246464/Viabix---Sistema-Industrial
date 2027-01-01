@@ -15,9 +15,11 @@
         }
         .shell { max-width: 1320px; margin: 0 auto; padding: 28px 20px 44px; }
         .topbar {
+            flex-wrap: wrap;
             display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 22px;
         }
         .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; color: #0d3f30; }
+        .topbar [hidden] {display:none!important}
         .topbar a {
             text-decoration: none; color: #0d3f30; background: rgba(13,63,48,0.08); padding: 10px 14px; border-radius: 12px; font-weight: 700;
         }
@@ -112,6 +114,7 @@
                 <i class="fas fa-screwdriver-wrench"></i>
                 <span>Painel Admin SaaS</span>
             </div>
+            <a id="comunicadosLink" hidden href="comunicados.html">Comunicados</a>
             <a id="adminBack" href="dashboard.html">Voltar ao dashboard</a>
             <button id="logoutMaster" hidden>Sair do Master</button>
         </div>
@@ -271,7 +274,7 @@
         </div>
     </div>
 
-    <script src="assets/js/admin-saas.js?v=perfil2"></script>
+    <script src="assets/js/admin-saas.js?v=avisos1"></script>
 
 <script src="assets/js/cookie-notice.js" defer></script>
 </body>

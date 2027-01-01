@@ -294,6 +294,8 @@ try {
         $stmt->execute([$tenantId, 'trial_days', (string) $trialDays, 'numero', $userId]);
     }
 
+    avisoAutomatico($tenantId,$userId,'Conta','Sua empresa já está no Via Bix',
+        'Abra a Central de Controles para convidar sua equipe e definir as permissões de cada pessoa.');
     $pdo->commit();
     viabixReleaseIdentityWrites();
 

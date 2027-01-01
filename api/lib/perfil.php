@@ -70,6 +70,8 @@ function perfilConfirmar(string $token): void {
     }
     mfaQuery('DELETE FROM perfil_verificacoes WHERE resumo=?',[$request['resumo']]);
     perfilHistorico($tenant,$actor,$tipo,$target,['email_confirmado']);
+    avisoAutomatico($tenant,$tipo==='empresa'?null:$target,'Segurança','E-mail confirmado',
+        $tipo==='empresa'?'O e-mail financeiro da empresa foi atualizado.':'Seu e-mail de acesso foi atualizado. Se não reconhece a mudança, contate o administrador.',2);
     $pdo->commit();
 }
 

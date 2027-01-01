@@ -21,6 +21,7 @@ if ($action==='desativar') {
     if (!$version) integracaoErro('Código inválido ou temporariamente bloqueado.');
     $_SESSION['mfa_version'] = $version;
     unset($_SESSION['mfa_setup']);
+    avisoAutomatico($user['tenant_id'],$user['id'],'Segurança','Autenticação em dois fatores desativada','Se não reconhece esta alteração, entre em contato com o administrador imediatamente.',3);
     viabixLogActivity($user['id'],'mfa_desativada','2FA desativada');
     integracaoResposta([]);
 }
@@ -48,5 +49,6 @@ if (!$update->rowCount()) integracaoErro('A configuração mudou. Entre novament
 unset($_SESSION['mfa_setup']);
 session_regenerate_id(true);
 $_SESSION['mfa_version'] = $version;
+avisoAutomatico($user['tenant_id'],$user['id'],'Segurança','Autenticação em dois fatores ativada','Mantenha seus códigos de recuperação em um local seguro.',2);
 viabixLogActivity($user['id'],'mfa_ativada','2FA ativada');
 integracaoResposta(['codigos'=>$codes]);

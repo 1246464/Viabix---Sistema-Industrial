@@ -603,6 +603,7 @@ try {
                 ], JSON_UNESCAPED_UNICODE),
             ]);
 
+            avisoAutomatico($tenantId,null,'Cobrança','Situação da conta atualizada','O status da assinatura foi alterado. Consulte Billing para ver os detalhes.',2);
             $pdo->commit();
 
             adminSaasLog($admin['id'], 'admin_tenant_status_update', 'Atualizou status operacional de tenant', 'tenant', $tenantId);
@@ -671,6 +672,7 @@ try {
                 ], JSON_UNESCAPED_UNICODE),
             ]);
 
+            avisoAutomatico($tenantId,null,'Cobrança','Plano atualizado','O plano ou ciclo de cobrança mudou. Confira sua assinatura em Billing.',2);
             $pdo->commit();
 
             adminSaasLog($admin['id'], 'admin_plan_change', 'Alterou plano do tenant', 'tenant', $tenantId);

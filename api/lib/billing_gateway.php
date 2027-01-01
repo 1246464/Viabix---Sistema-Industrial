@@ -675,6 +675,9 @@ function viabixApplyBillingEvent($provider, $eventType, array $payload) {
         json_encode($payload, JSON_UNESCAPED_UNICODE),
     ]);
 
+    $paid=in_array($eventType,['invoice.paid','payment.confirmed','subscription.activated'],true);
+    avisoAutomatico($tenantId,null,'Cobrança',$paid?'Pagamento confirmado':'Atualização da cobrança',
+        'Consulte a situação da fatura em Billing.',$paid?1:2);
     return [
         'tenant_id' => $tenantId,
         'subscription_id' => $subscriptionId,

@@ -119,6 +119,11 @@ try {
         if ($mail) perfilSolicitar($tenant,$actor,$what,$id,$old,$email);
     }
     if ($changes) perfilHistorico($tenant,$actor,$what,$id,$changes);
+    if ($changes && empty($input['cancelar'])) {
+        avisoAutomatico($tenant,$what==='empresa'?null:$target,$what==='empresa'?'Cobrança':'Conta',
+            $what==='empresa'?'Cadastro da empresa atualizado':'Perfil atualizado',
+            $what==='empresa'?'Os dados da empresa ou a forma de pagamento foram alterados. Confira em Meu perfil.':'Seus dados foram atualizados. Confira em Meu perfil.',2);
+    }
     if ($master && ($changes || $mail)) masterAudit('perfil_'.$what,$id);
     $pdo->commit();
     perfilResposta(['message'=>$mail?'Enviamos um link ao novo endereço. Confirme em até 30 minutos. O e-mail anterior continua válido.':

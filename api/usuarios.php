@@ -153,6 +153,14 @@ try {
         }
     }
     viabixLogActivity($user['id'], 'equipe_' . $action, $message, 'usuario', $id);
+    if ($action==='create') {
+        avisoAutomatico($tenant,$id,'Conta','Bem-vindo ao Via Bix','Em Meu perfil você pode conferir seu acesso e atualizar seus dados.');
+        avisoAutomatico($tenant,null,'Equipe','Novo usuário na equipe','O cadastro foi criado. Consulte Gerenciar usuários para conferir o acesso.');
+    } elseif ($action==='update' && ($role!==$current['nivel'] || $password!=='')) {
+        avisoAutomatico($tenant,$id,'Segurança','Acesso alterado','A administração alterou sua senha ou suas permissões. Se tiver dúvidas, procure o responsável pela empresa.',3);
+    } elseif ($activate) {
+        avisoAutomatico($tenant,$id,'Conta','Acesso reativado','A administração da empresa reativou seu acesso.',2);
+    }
     $pdo->commit();
     teamReply(['success'=>true, 'message'=>$message, 'id'=>$id] + $extra);
 } catch (Throwable $e) {
